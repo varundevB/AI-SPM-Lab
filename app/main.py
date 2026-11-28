@@ -12,6 +12,7 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 
 from app.checks import AssetChecks, evaluate_asset
+from app.evaluations import FixtureRequest, evaluate_fixtures
 from app.inventory import InventoryStore
 from app.models import Asset, AssetCreate
 from app.scans import Finding, Scan, ScanRequest, ScanSummary
@@ -40,7 +41,7 @@ def create_app(database_path: str | Path | None = None) -> FastAPI:
     application = FastAPI(
         title="AI-SPM-Lab",
         description="AI Security Posture Management for AI applications.",
-        version="0.4.0",
+        version="0.5.0",
         lifespan=lifespan,
     )
 
@@ -165,6 +166,11 @@ def create_app(database_path: str | Path | None = None) -> FastAPI:
         if scan is None:
             raise HTTPException(status_code=404, detail="Scan not found")
         return scan.findings
+
+    @application.post("/evaluations/fixtures", tags=["Synthetic evaluations"])
+    def run_fixture_evaluation(payload: FixtureRequest | None = None) -> dict:
+        """Run bundled toy vulnerable/control cases; no real model or asset is tested."""
+        return evaluate_fixtures()
 
     return application
 

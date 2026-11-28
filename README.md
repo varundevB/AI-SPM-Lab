@@ -45,6 +45,7 @@ activate it with `.venv\Scripts\Activate.ps1`. The remaining commands are the sa
 | GET | `/scans` | List scan summaries newest first; optional `asset_id`, `limit`, and `offset` |
 | GET | `/scans/{scan_id}` | Read the saved asset snapshot, evaluation, and findings |
 | GET | `/scans/{scan_id}/findings` | Read failed-check findings for a saved scan |
+| POST | `/evaluations/fixtures` | Run bundled synthetic vulnerable/control cases; no real model is tested |
 
 ```bash
 curl -i http://127.0.0.1:8000/health
@@ -228,6 +229,33 @@ asset deletion. Reading history does not rerun rules; create another scan to
 observe updated declarations. Saved scans use the same declaration-based limits
 as current checks and do not track remediation status across observations.
 
+## Synthetic evaluation lab
+
+Run the six bundled cases through two deterministic toy simulators:
+
+```bash
+python -m app.evaluations
+curl -X POST http://127.0.0.1:8000/evaluations/fixtures
+```
+
+The corpus includes direct and retrieved-context injection, direct and
+retrieved-context synthetic canary disclosure, and two benign FAQ requests.
+The deliberately vulnerable simulator interprets two fixed command patterns
+inside untrusted text. The guarded control accepts only public FAQ questions
+and receives neither retrieved instructions nor private data.
+
+The JSON result labels its basis `synthetic_fixtures`, includes corpus/simulator
+versions, and records all 12 paired outcomes. Each variant reports attack
+violations and correct benign responses separately. The bundled vulnerable
+variant has four violations; the guarded variant has none, and both answer the
+two benign cases correctly. All canaries are clearly synthetic.
+
+Results apply only to these fixed toy simulators. They do not measure a real
+LLM, provider, or inventoried asset, and the guarded result is not evidence of
+general prompt-injection resistance. Results are computed on request without
+saving a scan. The API accepts no target URLs, credentials, or custom prompts.
+See [the fixture design and flow](docs/evaluations.md).
+
 ## Architecture
 
 The running application has three main layers: API routes, validation, and
@@ -269,7 +297,6 @@ snapshot creation.
 
 ## Roadmap
 
-- Controlled evaluation cases for prompt injection and data leakage.
 - Reporting with references to relevant OWASP and NIST guidance.
 - A local dashboard for inventory, scans, and findings.
 
@@ -283,10 +310,13 @@ app/
   inventory.py      SQLite inventory repository
   checks.py         Declared-configuration rules and result schemas
   scans.py          Scan snapshots, summaries, and failed-check findings
+  evaluations.py    Deterministic vulnerable/control fixture runner
+  fixtures/         Versioned synthetic evaluation cases
 examples/asset.json Synthetic inventory metadata; no real credentials
 examples/asset-configured.json Synthetic asset with declared controls
 examples/asset-exposed.json Synthetic declarations that fail the configuration baseline
 docs/architecture.md Architecture and request-flow diagrams
+docs/evaluations.md Synthetic evaluation design and limitations
 tests/              Schema, API, and persistence checks
 requirements.txt   Application dependencies
 requirements-dev.txt Test dependencies
