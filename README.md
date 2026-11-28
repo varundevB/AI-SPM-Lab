@@ -12,7 +12,8 @@ with create, list, read, replace, and delete operations backed by SQLite.
 Records survive application restarts. Deterministic configuration checks return
 pass, fail, or unknown results from stored declarations. Scans save an asset
 snapshot, all check results, and actionable findings in persistent history.
-Reports remain planned; checks and scans do not probe live endpoints.
+JSON and Markdown reports export saved evidence and severity counts. Checks and
+scans do not probe live endpoints; synthetic evaluation fixtures are a separate lab.
 
 ## Quick start
 
@@ -45,6 +46,7 @@ activate it with `.venv\Scripts\Activate.ps1`. The remaining commands are the sa
 | GET | `/scans` | List scan summaries newest first; optional `asset_id`, `limit`, and `offset` |
 | GET | `/scans/{scan_id}` | Read the saved asset snapshot, evaluation, and findings |
 | GET | `/scans/{scan_id}/findings` | Read failed-check findings for a saved scan |
+| GET | `/scans/{scan_id}/report` | Download saved evidence as `format=json` (default) or `format=markdown` |
 | POST | `/evaluations/fixtures` | Run bundled synthetic vulnerable/control cases; no real model is tested |
 
 ```bash
@@ -229,6 +231,30 @@ asset deletion. Reading history does not rerun rules; create another scan to
 observe updated declarations. Saved scans use the same declaration-based limits
 as current checks and do not track remediation status across observations.
 
+## Report downloads
+
+Export a saved scan using its UUID:
+
+```bash
+curl --fail --output scan-report.json \
+  'http://127.0.0.1:8000/scans/<scan-id>/report?format=json'
+curl --fail --output scan-report.md \
+  'http://127.0.0.1:8000/scans/<scan-id>/report?format=markdown'
+```
+
+Both formats include the saved asset context, all check outcomes, unknown counts,
+finding severity totals, evidence, remediation, and contextual OWASP/NIST links.
+JSON also contains the complete stored scan. Markdown treats dynamic values as
+escaped text, including multiline names and table delimiters.
+
+Reports identify schema and guidance-catalog version `1`. With a fixed report
+and catalog version, repeated exports of the same saved scan are byte-identical;
+no current-time field or new scan is generated. They remain available after an
+inventory asset changes or is deleted. Unknowns stay separate from passes, and
+zero findings are not an overall security verdict. References are contextual,
+not certification or comprehensive control mappings. See [report contents and
+reference scope](docs/reports.md).
+
 ## Synthetic evaluation lab
 
 Run the six bundled cases through two deterministic toy simulators:
@@ -275,7 +301,7 @@ flowchart LR
 
 See the [architecture and request-flow notes](docs/architecture.md) for storage
 boundaries, replacement logic, configuration evaluation, and error handling.
-The diagrams describe implemented behavior; reports and a dashboard remain planned.
+The diagrams describe implemented behavior; a dashboard remains planned.
 
 ## Validation
 
@@ -294,10 +320,12 @@ records, deterministic results, evidence, and independent unknown counts.
 Scan tests cover saved finding IDs, historical snapshots, restarts, legacy
 databases, pagination, failure rollback, and concurrent-write exclusion during
 snapshot creation.
+Fixture tests cover both attack channels and benign utility. Report tests cover
+deterministic output, historical reads, severity counts, official reference
+domains, download headers, and Markdown escaping.
 
 ## Roadmap
 
-- Reporting with references to relevant OWASP and NIST guidance.
 - A local dashboard for inventory, scans, and findings.
 
 ## Repository structure
@@ -311,12 +339,14 @@ app/
   checks.py         Declared-configuration rules and result schemas
   scans.py          Scan snapshots, summaries, and failed-check findings
   evaluations.py    Deterministic vulnerable/control fixture runner
+  reports.py        JSON/Markdown saved-scan exports and contextual references
   fixtures/         Versioned synthetic evaluation cases
 examples/asset.json Synthetic inventory metadata; no real credentials
 examples/asset-configured.json Synthetic asset with declared controls
 examples/asset-exposed.json Synthetic declarations that fail the configuration baseline
 docs/architecture.md Architecture and request-flow diagrams
 docs/evaluations.md Synthetic evaluation design and limitations
+docs/reports.md     Report contents, determinism, and reference scope
 tests/              Schema, API, and persistence checks
 requirements.txt   Application dependencies
 requirements-dev.txt Test dependencies

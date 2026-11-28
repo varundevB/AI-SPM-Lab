@@ -4,7 +4,7 @@ import os
 import sqlite3
 from contextlib import asynccontextmanager
 from pathlib import Path
-from typing import Annotated
+from typing import Annotated, Literal
 from uuid import UUID
 
 from fastapi import Depends, FastAPI, HTTPException, Query, Request, Response
@@ -16,6 +16,7 @@ from app.evaluations import FixtureRequest, evaluate_fixtures
 from app.inventory import InventoryStore
 from app.models import Asset, AssetCreate
 from app.scans import Finding, Scan, ScanRequest, ScanSummary
+from app.reports import render_json, render_markdown
 
 
 def get_inventory(request: Request) -> InventoryStore:
@@ -41,7 +42,7 @@ def create_app(database_path: str | Path | None = None) -> FastAPI:
     application = FastAPI(
         title="AI-SPM-Lab",
         description="AI Security Posture Management for AI applications.",
-        version="0.5.0",
+        version="0.6.0",
         lifespan=lifespan,
     )
 
@@ -171,6 +172,25 @@ def create_app(database_path: str | Path | None = None) -> FastAPI:
     def run_fixture_evaluation(payload: FixtureRequest | None = None) -> dict:
         """Run bundled toy vulnerable/control cases; no real model or asset is tested."""
         return evaluate_fixtures()
+
+    @application.get("/scans/{scan_id}/report", tags=["Reports"])
+    def export_scan(
+        scan_id: UUID, inventory: Inventory,
+        format: Literal["json", "markdown"] = "json",
+    ) -> Response:
+        """Download stored scan evidence; this never reruns configuration checks."""
+        scan = inventory.get_scan(scan_id)
+        if scan is None:
+            raise HTTPException(status_code=404, detail="Scan not found")
+        markdown = format == "markdown"
+        return Response(
+            content=render_markdown(scan) if markdown else render_json(scan),
+            media_type="text/markdown" if markdown else "application/json",
+            headers={
+                "Content-Disposition": f'attachment; filename="scan-{scan.id}.{"md" if markdown else "json"}"',
+                "X-Content-Type-Options": "nosniff", "Cache-Control": "no-store",
+            },
+        )
 
     return application
 
