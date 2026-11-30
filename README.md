@@ -31,6 +31,8 @@ activate it with `.venv\Scripts\Activate.ps1`. The remaining commands are the sa
 
 ## API
 
+Open <http://127.0.0.1:8000/> for the local dashboard, or use the API below.
+
 | Method | Path | Purpose |
 | --- | --- | --- |
 | GET | `/health` | Application health |
@@ -62,6 +64,29 @@ Expected response: HTTP `200 OK` with:
 Open <http://127.0.0.1:8000/docs> to explore the API. Stop the server with `Ctrl+C`.
 The health endpoint confirms application availability; it does not evaluate
 security posture. The current application needs no external API credentials.
+
+## Local dashboard
+
+The home page connects the same stored inventory, checks, scan history, findings,
+and report downloads in one workspace. It requires JavaScript and loads its
+scripts and styles locally, without a frontend build or external asset services.
+
+1. Add an asset, leaving controls unknown until their configuration is known.
+2. Select it to check current declarations, edit metadata, or save a scan.
+3. Open a saved observation to inspect evidence and remediation, then download
+   the corresponding JSON or Markdown report.
+4. Use the separately labelled synthetic lab to inspect the bundled toy cases.
+
+Authentication and exposure fields preserve all three states. Permission grants
+have a separate known/unknown control, so unknown grants remain distinct from a
+known empty list. Editing shows all supported metadata; deleting inventory asks
+for confirmation and retains saved scans. Lists show ten records per page with
+Previous/Next controls; page counts describe displayed records, not global totals.
+History can be filtered to a saved scan's original asset, including deleted assets.
+
+The UI includes loading, empty, validation-error, and retry states. Dynamic data
+is rendered as text, and responses from superseded list/detail requests are
+ignored. See [dashboard data flow](docs/dashboard.md).
 
 ## Inventory API
 
@@ -284,12 +309,12 @@ See [the fixture design and flow](docs/evaluations.md).
 
 ## Architecture
 
-The running application has three main layers: API routes, validation, and
+The local dashboard and API share validation, configuration evaluation, and
 file-backed inventory storage.
 
 ```mermaid
 flowchart LR
-    Client["Local client or interactive API docs"] --> API["FastAPI routes"]
+    Client["Local dashboard, client, or API docs"] --> API["FastAPI routes"]
     API --> Validation["Pydantic request validation"]
     Validation --> Store["InventoryStore"]
     API -->|"Read and delete"| Store
@@ -301,7 +326,7 @@ flowchart LR
 
 See the [architecture and request-flow notes](docs/architecture.md) for storage
 boundaries, replacement logic, configuration evaluation, and error handling.
-The diagrams describe implemented behavior; a dashboard remains planned.
+The diagrams describe implemented behavior, including the local dashboard.
 
 ## Validation
 
@@ -323,10 +348,12 @@ snapshot creation.
 Fixture tests cover both attack channels and benign utility. Report tests cover
 deterministic output, historical reads, severity counts, official reference
 domains, download headers, and Markdown escaping.
+Dashboard API tests verify static delivery, restrictive document headers, and
+that the public asset directory does not expose application source files.
 
 ## Roadmap
 
-- A local dashboard for inventory, scans, and findings.
+- Reproducible packaging and automated regression checks.
 
 ## Repository structure
 
@@ -340,6 +367,7 @@ app/
   scans.py          Scan snapshots, summaries, and failed-check findings
   evaluations.py    Deterministic vulnerable/control fixture runner
   reports.py        JSON/Markdown saved-scan exports and contextual references
+  web/              Local HTML, CSS, JavaScript, and icon assets
   fixtures/         Versioned synthetic evaluation cases
 examples/asset.json Synthetic inventory metadata; no real credentials
 examples/asset-configured.json Synthetic asset with declared controls
@@ -347,6 +375,7 @@ examples/asset-exposed.json Synthetic declarations that fail the configuration b
 docs/architecture.md Architecture and request-flow diagrams
 docs/evaluations.md Synthetic evaluation design and limitations
 docs/reports.md     Report contents, determinism, and reference scope
+docs/dashboard.md   Dashboard state and API flow
 tests/              Schema, API, and persistence checks
 requirements.txt   Application dependencies
 requirements-dev.txt Test dependencies

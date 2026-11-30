@@ -1,0 +1,342 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="color-scheme" content="light" />
+    <title>AI-SPM Lab · Security workspace</title>
+    <link rel="icon" href="/static/icon.svg" type="image/svg+xml" />
+    <link rel="stylesheet" href="/static/dashboard.css" />
+    <script src="/static/dashboard.js" defer></script>
+  </head>
+  <body>
+    <a class="skip" href="#main">Skip to workspace</a>
+    <header class="topbar">
+      <a class="brand" href="/"
+        ><span class="brand-mark" aria-hidden="true">S</span> AI-SPM
+        <span>Lab</span></a
+      >
+      <nav aria-label="Workspace">
+        <a href="#inventory">Inventory</a><a href="#history">Saved scans</a
+        ><a href="#lab">Test lab</a><a href="/docs">API docs ↗</a>
+      </nav>
+      <span class="local-tag">Local workspace</span>
+    </header>
+    <main id="main">
+      <noscript
+        ><p class="scope-note">
+          Enable JavaScript to use the workspace, or open the API documentation.
+        </p></noscript
+      >
+      <div class="intro">
+        <p class="eyebrow">AI SECURITY POSTURE</p>
+        <h1>Your assets. Their evidence.</h1>
+        <p>
+          Keep an inventory, review declared controls, and save an observation
+          you can return to.
+        </p>
+      </div>
+      <p class="scope-note">
+        Checks use recorded declarations. Unknown settings stay unknown; live
+        endpoints are not probed.
+      </p>
+      <p id="notice" class="notice" role="status" aria-live="polite" hidden></p>
+      <div class="workspace-grid">
+        <section id="inventory" class="panel">
+          <div class="panel-heading">
+            <div>
+              <p class="eyebrow">01 / INVENTORY</p>
+              <h2>AI assets</h2>
+            </div>
+            <button id="refresh-assets" class="quiet" type="button">
+              Refresh
+            </button>
+          </div>
+          <p id="asset-state" class="muted" role="status">Loading inventory…</p>
+          <div class="table-wrap">
+            <table>
+              <caption class="sr-only">
+                Inventory assets
+              </caption>
+              <thead>
+                <tr>
+                  <th scope="col">Asset</th>
+                  <th scope="col">Owner / environment</th>
+                  <th scope="col">Select</th>
+                </tr>
+              </thead>
+              <tbody id="asset-rows"></tbody>
+            </table>
+          </div>
+          <div class="pager">
+            <span id="asset-page" class="muted"></span>
+            <div>
+              <button id="assets-prev" class="quiet" type="button">
+                Previous</button
+              ><button id="assets-next" class="quiet" type="button">
+                Next
+              </button>
+            </div>
+          </div>
+          <div id="selected-asset" class="selection" hidden>
+            <h3 id="selected-name"></h3>
+            <p id="selected-id" class="identifier"></p>
+            <div class="actions">
+              <button id="check-asset" type="button">Check declarations</button
+              ><button id="scan-asset" type="button">Save scan</button
+              ><button id="edit-asset" class="quiet" type="button">Edit</button
+              ><button id="delete-asset" class="danger quiet" type="button">
+                Delete
+              </button>
+            </div>
+          </div>
+          <details id="asset-editor" class="editor">
+            <summary id="editor-title">Add an asset</summary>
+            <form id="asset-form">
+              <fieldset id="asset-fields">
+                <legend class="sr-only">
+                  Asset metadata and declared controls
+                </legend>
+                <div class="form-grid">
+                  <label
+                    >Name<input
+                      id="asset-name"
+                      name="name"
+                      required
+                      maxlength="120"
+                      autocomplete="off"
+                  /></label>
+                  <label
+                    >Owner<input
+                      id="asset-owner"
+                      name="owner"
+                      required
+                      maxlength="120"
+                      autocomplete="off"
+                  /></label>
+                  <label
+                    >Asset type<select id="asset-type">
+                      <option value="model">Model</option>
+                      <option value="endpoint">Endpoint</option>
+                      <option value="agent">Agent</option>
+                    </select></label
+                  >
+                  <label
+                    >Environment<select id="asset-environment">
+                      <option value="development">Development</option>
+                      <option value="staging">Staging</option>
+                      <option value="production">Production</option>
+                    </select></label
+                  >
+                  <label class="wide"
+                    >Endpoint URL<input
+                      id="asset-url"
+                      type="url"
+                      maxlength="2048"
+                      placeholder="https://example.invalid/v1"
+                    /><span class="hint"
+                      >Base URL only; no credentials, query string, or
+                      fragment.</span
+                    ></label
+                  >
+                  <label
+                    >Provider<input
+                      id="asset-provider"
+                      maxlength="120" /></label
+                  ><label
+                    >Model name<input id="asset-model" maxlength="120"
+                  /></label>
+                  <label class="wide"
+                    >Tags<input
+                      id="asset-tags"
+                      placeholder="support, internal"
+                    /><span class="hint"
+                      >Up to 10 comma-separated tags, 40 characters each.</span
+                    ></label
+                  >
+                  <label
+                    >Authentication<select id="asset-auth">
+                      <option value="unknown">Unknown</option>
+                      <option value="true">Enabled</option>
+                      <option value="false">Disabled</option>
+                    </select></label
+                  >
+                  <label
+                    >Internet exposure<select id="asset-exposure">
+                      <option value="unknown">Unknown</option>
+                      <option value="false">Internal</option>
+                      <option value="true">Public</option>
+                    </select></label
+                  >
+                </div>
+                <div class="permission-box">
+                  <label class="checkbox"
+                    ><input id="permissions-known" type="checkbox" /> Permission
+                    grants are known</label
+                  >
+                  <div class="permission-options">
+                    <label class="checkbox"
+                      ><input
+                        type="checkbox"
+                        name="permission"
+                        value="read"
+                        disabled
+                      />Read</label
+                    ><label class="checkbox"
+                      ><input
+                        type="checkbox"
+                        name="permission"
+                        value="write"
+                        disabled
+                      />Write</label
+                    ><label class="checkbox"
+                      ><input
+                        type="checkbox"
+                        name="permission"
+                        value="execute"
+                        disabled
+                      />Execute</label
+                    ><label class="checkbox"
+                      ><input
+                        type="checkbox"
+                        name="permission"
+                        value="admin"
+                        disabled
+                      />Admin</label
+                    ><label class="checkbox"
+                      ><input
+                        type="checkbox"
+                        name="permission"
+                        value="*"
+                        disabled
+                      />All (*)</label
+                    >
+                  </div>
+                  <p class="hint">
+                    Unchecked means unknown. Known with no selections means no
+                    grants.
+                  </p>
+                </div>
+                <div class="actions">
+                  <button id="save-asset" type="submit">Add asset</button
+                  ><button id="cancel-edit" class="quiet" type="button">
+                    Reset form
+                  </button>
+                </div>
+              </fieldset>
+            </form>
+          </details>
+        </section>
+        <section class="panel evidence-panel" aria-labelledby="evidence-title">
+          <div class="panel-heading">
+            <div>
+              <p class="eyebrow">02 / EVIDENCE</p>
+              <h2 id="evidence-title">Checks and findings</h2>
+            </div>
+          </div>
+          <p id="evidence-state" class="empty">
+            Select an asset to check its declarations, or open a saved scan
+            below.
+          </p>
+          <div id="evidence" hidden>
+            <h3 id="evidence-name"></h3>
+            <p id="evidence-meta" class="identifier"></p>
+            <p id="evidence-note" class="muted"></p>
+            <div id="check-counts" class="counts"></div>
+            <div id="report-actions" class="actions" hidden>
+              <a id="report-json" class="button quiet">Download JSON</a
+              ><a id="report-markdown" class="button quiet">Download Markdown</a
+              ><button id="related-history" class="quiet" type="button">
+                Related history
+              </button>
+            </div>
+            <div id="check-results" class="checks"></div>
+          </div>
+        </section>
+      </div>
+      <section id="history" class="panel history-panel">
+        <div class="panel-heading">
+          <div>
+            <p class="eyebrow">03 / HISTORY</p>
+            <h2>Saved observations</h2>
+          </div>
+          <div class="actions">
+            <button
+              id="clear-history-filter"
+              class="quiet"
+              type="button"
+              hidden
+            >
+              Show all scans</button
+            ><button id="refresh-scans" class="quiet" type="button">
+              Refresh
+            </button>
+          </div>
+        </div>
+        <p id="history-scope" class="muted">
+          All assets, including deleted inventory records.
+        </p>
+        <p id="scan-state" class="muted" role="status">Loading history…</p>
+        <div class="table-wrap">
+          <table>
+            <caption class="sr-only">
+              Saved configuration scans
+            </caption>
+            <thead>
+              <tr>
+                <th scope="col">Asset snapshot</th>
+                <th scope="col">Observed</th>
+                <th scope="col">Check outcomes</th>
+                <th scope="col">Evidence</th>
+              </tr>
+            </thead>
+            <tbody id="scan-rows"></tbody>
+          </table>
+        </div>
+        <div class="pager">
+          <span id="scan-page" class="muted"></span>
+          <div>
+            <button id="scans-prev" class="quiet" type="button">Previous</button
+            ><button id="scans-next" class="quiet" type="button">Next</button>
+          </div>
+        </div>
+      </section>
+      <section id="lab" class="panel lab-panel">
+        <div class="panel-heading">
+          <div>
+            <p class="eyebrow">04 / SYNTHETIC LAB</p>
+            <h2>Explore an instruction boundary</h2>
+          </div>
+          <button id="run-fixtures" type="button">Run toy cases</button>
+        </div>
+        <p class="muted">
+          Six bundled cases compare a vulnerable parser with a restricted FAQ
+          control. No real model or inventory asset is tested.
+        </p>
+        <div id="fixture-results" hidden>
+          <div id="fixture-counts" class="lab-counts"></div>
+          <details>
+            <summary>Inspect all paired outcomes</summary>
+            <div class="table-wrap">
+              <table>
+                <thead>
+                  <tr>
+                    <th>Case</th>
+                    <th>Variant</th>
+                    <th>Outcome</th>
+                    <th>Response</th>
+                  </tr>
+                </thead>
+                <tbody id="fixture-rows"></tbody>
+              </table>
+            </div>
+          </details>
+        </div>
+      </section>
+      <footer>
+        Local development service · Saved evidence reflects declarations at the
+        observation time.
+      </footer>
+    </main>
+  </body>
+</html>

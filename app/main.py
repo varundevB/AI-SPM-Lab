@@ -9,7 +9,8 @@ from uuid import UUID
 
 from fastapi import Depends, FastAPI, HTTPException, Query, Request, Response
 from fastapi.exceptions import RequestValidationError
-from fastapi.responses import JSONResponse
+from fastapi.responses import FileResponse, JSONResponse
+from fastapi.staticfiles import StaticFiles
 
 from app.checks import AssetChecks, evaluate_asset
 from app.evaluations import FixtureRequest, evaluate_fixtures
@@ -42,7 +43,7 @@ def create_app(database_path: str | Path | None = None) -> FastAPI:
     application = FastAPI(
         title="AI-SPM-Lab",
         description="AI Security Posture Management for AI applications.",
-        version="0.6.0",
+        version="0.7.0",
         lifespan=lifespan,
     )
 
@@ -188,6 +189,21 @@ def create_app(database_path: str | Path | None = None) -> FastAPI:
             media_type="text/markdown" if markdown else "application/json",
             headers={
                 "Content-Disposition": f'attachment; filename="scan-{scan.id}.{"md" if markdown else "json"}"',
+                "X-Content-Type-Options": "nosniff", "Cache-Control": "no-store",
+            },
+        )
+
+    web_directory = Path(__file__).with_name("web")
+    application.mount("/static", StaticFiles(directory=web_directory), name="static")
+
+    @application.get("/", include_in_schema=False)
+    def dashboard() -> FileResponse:
+        return FileResponse(
+            web_directory / "index.html",
+            headers={
+                "Content-Security-Policy": "default-src 'self'; script-src 'self'; style-src 'self'; "
+                "connect-src 'self'; img-src 'self' data:; object-src 'none'; "
+                "base-uri 'none'; frame-ancestors 'none'; form-action 'self'",
                 "X-Content-Type-Options": "nosniff", "Cache-Control": "no-store",
             },
         )

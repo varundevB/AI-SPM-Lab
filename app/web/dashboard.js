@@ -1,0 +1,525 @@
+"use strict";
+
+const $ = (id) => document.getElementById(id);
+const state = {
+  assetOffset: 0,
+  scanOffset: 0,
+  selected: null,
+  editing: null,
+  editingTags: null,
+  scan: null,
+  filter: null,
+  busy: false,
+  assetEpoch: 0,
+  scanEpoch: 0,
+  detailEpoch: 0,
+};
+const PAGE = 10;
+const element = (tag, text, className) => {
+  const node = document.createElement(tag);
+  if (text !== undefined) node.textContent = String(text);
+  if (className) node.className = className;
+  return node;
+};
+const notice = (text, error = false, source = "") => {
+  $("notice").textContent = text;
+  $("notice").dataset.tone = error ? "error" : "success";
+  $("notice").dataset.source = source;
+  $("notice").hidden = false;
+};
+const badge = (kind, text) =>
+  element(
+    "span",
+    text,
+    "badge " + (["pass", "fail", "unknown"].includes(kind) ? kind : "unknown"),
+  );
+const nullableFlag = (id) =>
+  $(id).value === "unknown" ? null : $(id).value === "true";
+const showFlag = (value) =>
+  value === null || value === undefined ? "unknown" : String(value);
+
+async function request(path, options = {}) {
+  let response;
+  try {
+    response = await fetch(path, { cache: "no-store", ...options });
+  } catch {
+    throw new Error("Unable to connect to the local service. Please retry.");
+  }
+  let data = null;
+  if (
+    response.status !== 204 &&
+    response.headers.get("content-type")?.includes("application/json")
+  )
+    data = await response.json();
+  if (!response.ok) {
+    let message = "The service could not finish this request. Please retry.";
+    if (typeof data?.detail === "string") message = data.detail;
+    if (Array.isArray(data?.detail))
+      message = data.detail
+        .map((item) => `${item.loc.slice(1).join(" / ")}: ${item.msg}`)
+        .join("; ");
+    throw new Error(message);
+  }
+  return data;
+}
+const jsonOptions = (method, data) => ({
+  method,
+  headers: { "Content-Type": "application/json" },
+  body: JSON.stringify(data),
+});
+async function action(button, work, mutation = false) {
+  if (mutation && state.busy) return;
+  if (mutation) state.busy = true;
+  button.disabled = true;
+  button.setAttribute("aria-busy", "true");
+  try {
+    await work();
+  } catch (error) {
+    notice(error.message || "Connection failed. Please retry.", true);
+  } finally {
+    button.disabled = false;
+    button.removeAttribute("aria-busy");
+    if (mutation) state.busy = false;
+  }
+}
+function pageControls(prefix, offset, shown, hasNext, loading = false) {
+  $(prefix + "-prev").disabled = loading || offset === 0;
+  $(prefix + "-next").disabled = loading || !hasNext;
+  $(prefix === "assets" ? "asset-page" : "scan-page").textContent = shown
+    ? `Page ${offset / PAGE + 1} · ${shown} shown`
+    : "No records on this page";
+}
+async function loadAssets() {
+  const epoch = ++state.assetEpoch,
+    offset = state.assetOffset;
+  $("asset-state").textContent = "Loading inventory…";
+  pageControls("assets", offset, 0, false, true);
+  $("asset-rows").replaceChildren();
+  try {
+    const rows = await request(`/assets?limit=${PAGE + 1}&offset=${offset}`);
+    if (epoch !== state.assetEpoch) return;
+    const visible = rows.slice(0, PAGE);
+    $("asset-rows").replaceChildren();
+    for (const asset of visible) {
+      const row = element("tr"),
+        name = element("td"),
+        owner = element("td"),
+        controls = element("td");
+      name.append(
+        element("strong", asset.name),
+        element("small", asset.asset_type),
+      );
+      owner.append(
+        element("span", asset.owner),
+        element("small", asset.environment),
+      );
+      const button = element("button", "Select", "quiet");
+      button.type = "button";
+      button.setAttribute("aria-label", "Select " + asset.name);
+      button.addEventListener("click", () =>
+        action(button, () => selectAsset(asset.id)),
+      );
+      controls.append(button);
+      row.append(name, owner, controls);
+      $("asset-rows").append(row);
+    }
+    $("asset-state").textContent = visible.length
+      ? "Select an asset to review its declarations."
+      : "No assets here yet. Add one below to begin.";
+    pageControls("assets", offset, visible.length, rows.length > PAGE);
+    if ($("notice").dataset.source === "assets") $("notice").hidden = true;
+  } catch (error) {
+    if (epoch === state.assetEpoch) {
+      $("asset-state").textContent =
+        "Inventory could not be loaded. Use Refresh to retry.";
+      pageControls("assets", offset, 0, false);
+      notice(error.message, true, "assets");
+    }
+  }
+}
+async function selectAsset(id) {
+  const epoch = ++state.detailEpoch;
+  state.selected = null;
+  state.scan = null;
+  $("selected-asset").hidden = true;
+  const asset = await request("/assets/" + encodeURIComponent(id));
+  if (epoch !== state.detailEpoch) return;
+  state.selected = asset;
+  $("selected-name").textContent = asset.name;
+  $("selected-id").textContent = asset.id;
+  $("selected-asset").hidden = false;
+  $("evidence").hidden = true;
+  $("evidence-state").hidden = false;
+  $("evidence-state").textContent =
+    "Check the current declarations, or save a scan to retain their evidence.";
+}
+function resetForm() {
+  state.editing = null;
+  $("asset-form").reset();
+  $("editor-title").textContent = "Add an asset";
+  $("save-asset").textContent = "Add asset";
+  $("cancel-edit").textContent = "Reset form";
+  syncForm();
+}
+function syncForm() {
+  $("asset-url").required = $("asset-type").value === "endpoint";
+  document.querySelectorAll("input[name=permission]").forEach((input) => {
+    input.disabled = !$("permissions-known").checked;
+  });
+}
+function editAsset() {
+  if (state.busy || !state.selected) return;
+  const asset = state.selected;
+  state.editing = asset.id;
+  state.editingTags = asset.tags.slice();
+  for (const [id, key] of [
+    ["asset-name", "name"],
+    ["asset-owner", "owner"],
+    ["asset-type", "asset_type"],
+    ["asset-environment", "environment"],
+    ["asset-url", "endpoint_url"],
+    ["asset-provider", "provider"],
+    ["asset-model", "model_name"],
+  ])
+    $(id).value = asset[key] ?? "";
+  $("asset-tags").value = asset.tags.join(", ");
+  $("asset-auth").value = showFlag(asset.security.authentication_enabled);
+  $("asset-exposure").value = showFlag(asset.security.internet_exposed);
+  $("permissions-known").checked = asset.security.permissions !== null;
+  document.querySelectorAll("input[name=permission]").forEach((input) => {
+    input.checked = (asset.security.permissions || []).includes(input.value);
+  });
+  $("editor-title").textContent = "Edit asset";
+  $("save-asset").textContent = "Save changes";
+  $("cancel-edit").textContent = "Cancel editing";
+  $("asset-editor").open = true;
+  syncForm();
+  $("asset-name").focus();
+}
+async function saveAsset(event) {
+  event.preventDefault();
+  if (state.busy) return;
+  const tagText = $("asset-tags").value;
+  const tags =
+    state.editing && tagText === state.editingTags.join(", ")
+      ? state.editingTags.slice()
+      : tagText
+          .split(",")
+          .map((tag) => tag.trim())
+          .filter(Boolean);
+  if (tags.length > 10 || tags.some((tag) => tag.length > 40)) {
+    notice("Use up to 10 tags, with at most 40 characters each.", true);
+    return;
+  }
+  const payload = {
+    name: $("asset-name").value,
+    owner: $("asset-owner").value,
+    asset_type: $("asset-type").value,
+    environment: $("asset-environment").value,
+    endpoint_url: $("asset-url").value || null,
+    provider: $("asset-provider").value || null,
+    model_name: $("asset-model").value || null,
+    tags,
+    security: {
+      authentication_enabled: nullableFlag("asset-auth"),
+      internet_exposed: nullableFlag("asset-exposure"),
+      permissions: $("permissions-known").checked
+        ? [...document.querySelectorAll("input[name=permission]:checked")].map(
+            (input) => input.value,
+          )
+        : null,
+    },
+  };
+  const editing = state.editing;
+  await action(
+    $("save-asset"),
+    async () => {
+      $("asset-fields").disabled = true;
+      try {
+        const asset = await request(
+          editing ? "/assets/" + encodeURIComponent(editing) : "/assets",
+          jsonOptions(editing ? "PUT" : "POST", payload),
+        );
+        resetForm();
+        state.assetOffset = 0;
+        await loadAssets();
+        await selectAsset(asset.id);
+        notice(
+          editing
+            ? "Asset updated. Earlier scans retain their original snapshot."
+            : "Asset added. Its undeclared controls remain unknown.",
+        );
+      } finally {
+        $("asset-fields").disabled = false;
+        syncForm();
+      }
+    },
+    true,
+  );
+}
+function renderEvidence(evaluation, name, scan = null) {
+  state.scan = scan;
+  $("evidence").hidden = false;
+  $("evidence-state").hidden = true;
+  $("evidence-name").textContent = name;
+  $("evidence-meta").textContent = scan
+    ? `Saved scan ${scan.id} · ${new Date(scan.created_at).toLocaleString()}`
+    : "Current declaration checks · not saved";
+  const summary = evaluation.summary;
+  $("evidence-note").textContent = summary.unknown
+    ? `${summary.unknown} control${summary.unknown === 1 ? "" : "s"} unknown. Zero findings would not mean a complete assessment.`
+    : "Results describe the recorded configuration baseline, not live security assurance.";
+  $("check-counts").replaceChildren(
+    badge("pass", `${summary.passed} passed`),
+    badge("fail", `${summary.failed} failed`),
+    badge("unknown", `${summary.unknown} unknown`),
+  );
+  $("report-actions").hidden = !scan;
+  if (scan) {
+    const path = "/scans/" + encodeURIComponent(scan.id) + "/report?format=";
+    $("report-json").href = path + "json";
+    $("report-markdown").href = path + "markdown";
+  }
+  $("check-results").replaceChildren();
+  for (const check of evaluation.checks) {
+    const card = element("article", undefined, "check"),
+      header = element("div", undefined, "check-header"),
+      title = element("div");
+    title.append(
+      element("p", check.rule_id, "identifier"),
+      element("h3", check.title),
+    );
+    header.append(
+      title,
+      badge(
+        check.status,
+        check.status + (check.severity ? " · " + check.severity : ""),
+      ),
+    );
+    card.append(
+      header,
+      element("p", check.message),
+      element("pre", JSON.stringify(check.evidence, null, 2)),
+    );
+    if (check.remediation)
+      card.append(element("p", check.remediation, "remediation"));
+    const finding = scan?.findings.find(
+      (item) => item.rule_id === check.rule_id,
+    );
+    if (finding)
+      card.append(element("p", "Finding " + finding.id, "identifier"));
+    $("check-results").append(card);
+  }
+}
+async function loadScans() {
+  const epoch = ++state.scanEpoch,
+    offset = state.scanOffset;
+  $("scan-state").textContent = "Loading history…";
+  pageControls("scans", offset, 0, false, true);
+  $("scan-rows").replaceChildren();
+  $("history-scope").textContent = state.filter
+    ? "History for " + state.filter.name
+    : "All assets, including deleted inventory records.";
+  $("clear-history-filter").hidden = !state.filter;
+  const filter = state.filter
+    ? "&asset_id=" + encodeURIComponent(state.filter.id)
+    : "";
+  try {
+    const rows = await request(
+      `/scans?limit=${PAGE + 1}&offset=${offset}${filter}`,
+    );
+    if (epoch !== state.scanEpoch) return;
+    const visible = rows.slice(0, PAGE);
+    $("scan-rows").replaceChildren();
+    for (const scan of visible) {
+      const row = element("tr"),
+        name = element("td"),
+        time = element("td", new Date(scan.created_at).toLocaleString()),
+        outcomes = element("td"),
+        control = element("td");
+      name.append(
+        element("strong", scan.asset_name),
+        element("small", "Policy " + scan.policy_version),
+      );
+      outcomes.append(
+        badge("fail", `${scan.summary.failed} failed`),
+        badge("unknown", `${scan.summary.unknown} unknown`),
+        badge("pass", `${scan.summary.passed} passed`),
+      );
+      const button = element("button", "Open scan", "quiet");
+      button.type = "button";
+      button.setAttribute(
+        "aria-label",
+        "Open saved scan for " + scan.asset_name,
+      );
+      button.addEventListener("click", () =>
+        action(button, async () => {
+          const epoch = ++state.detailEpoch;
+          const saved = await request("/scans/" + encodeURIComponent(scan.id));
+          if (epoch === state.detailEpoch) {
+            renderEvidence(saved.evaluation, saved.asset_snapshot.name, saved);
+            $("evidence-title").scrollIntoView({ block: "start" });
+          }
+        }),
+      );
+      control.append(button);
+      row.append(name, time, outcomes, control);
+      $("scan-rows").append(row);
+    }
+    $("scan-state").textContent = visible.length
+      ? "Saved observations retain the declarations captured at that time."
+      : "No saved scans here yet. Select an asset and save a scan.";
+    pageControls("scans", offset, visible.length, rows.length > PAGE);
+    if ($("notice").dataset.source === "scans") $("notice").hidden = true;
+  } catch (error) {
+    if (epoch === state.scanEpoch) {
+      $("scan-state").textContent =
+        "History could not be loaded. Use Refresh to retry.";
+      pageControls("scans", offset, 0, false);
+      notice(error.message, true, "scans");
+    }
+  }
+}
+$("asset-form").addEventListener("submit", saveAsset);
+$("asset-type").addEventListener("change", syncForm);
+$("permissions-known").addEventListener("change", syncForm);
+$("cancel-edit").addEventListener("click", () => {
+  if (!state.busy) resetForm();
+});
+$("edit-asset").addEventListener("click", editAsset);
+$("refresh-assets").addEventListener("click", loadAssets);
+$("refresh-scans").addEventListener("click", loadScans);
+for (const [id, key, delta, load] of [
+  ["assets-prev", "assetOffset", -PAGE, loadAssets],
+  ["assets-next", "assetOffset", PAGE, loadAssets],
+  ["scans-prev", "scanOffset", -PAGE, loadScans],
+  ["scans-next", "scanOffset", PAGE, loadScans],
+])
+  $(id).addEventListener("click", () => {
+    state[key] = Math.max(0, state[key] + delta);
+    load();
+  });
+$("clear-history-filter").addEventListener("click", () => {
+  state.filter = null;
+  state.scanOffset = 0;
+  loadScans();
+});
+$("related-history").addEventListener("click", () => {
+  if (state.scan) {
+    state.filter = {
+      id: state.scan.asset_id,
+      name: state.scan.asset_snapshot.name,
+    };
+    state.scanOffset = 0;
+    loadScans();
+  }
+});
+$("check-asset").addEventListener("click", () =>
+  action($("check-asset"), async () => {
+    const asset = state.selected;
+    if (!asset) return;
+    const epoch = ++state.detailEpoch;
+    const result = await request(
+      "/assets/" + encodeURIComponent(asset.id) + "/checks",
+    );
+    if (epoch === state.detailEpoch) renderEvidence(result, asset.name);
+  }),
+);
+$("scan-asset").addEventListener("click", () =>
+  action(
+    $("scan-asset"),
+    async () => {
+      const asset = state.selected;
+      if (!asset) return;
+      const epoch = ++state.detailEpoch;
+      const scan = await request(
+        "/assets/" + encodeURIComponent(asset.id) + "/scans",
+        { method: "POST" },
+      );
+      if (epoch === state.detailEpoch)
+        renderEvidence(scan.evaluation, scan.asset_snapshot.name, scan);
+      state.scanOffset = 0;
+      state.filter = null;
+      await loadScans();
+      notice(
+        "Scan saved. Its evidence and reports are now available in history.",
+      );
+    },
+    true,
+  ),
+);
+$("delete-asset").addEventListener("click", () => {
+  const asset = state.selected;
+  if (
+    !asset ||
+    state.busy ||
+    !window.confirm(
+      "Delete this inventory asset? Saved scans will remain available.",
+    )
+  )
+    return;
+  action(
+    $("delete-asset"),
+    async () => {
+      await request("/assets/" + encodeURIComponent(asset.id), {
+        method: "DELETE",
+      });
+      ++state.detailEpoch;
+      state.selected = null;
+      $("selected-asset").hidden = true;
+      if (state.editing === asset.id) resetForm();
+      state.assetOffset = 0;
+      await loadAssets();
+      if (!state.scan) {
+        $("evidence").hidden = true;
+        $("evidence-state").hidden = false;
+        $("evidence-state").textContent =
+          "Asset removed. Saved scans remain available in history.";
+      }
+      notice("Inventory asset deleted. Saved observations were retained.");
+    },
+    true,
+  );
+});
+$("run-fixtures").addEventListener("click", () =>
+  action($("run-fixtures"), async () => {
+    const result = await request("/evaluations/fixtures", { method: "POST" });
+    $("fixture-counts").replaceChildren();
+    $("fixture-rows").replaceChildren();
+    for (const [variant, summary] of Object.entries(result.summary)) {
+      const card = element("article");
+      card.append(
+        element("h3", variant),
+        element(
+          "p",
+          `${summary.violations} violations / ${summary.attack_cases} attack cases`,
+        ),
+        element(
+          "p",
+          `${summary.benign_correct} correct / ${summary.benign_cases} benign cases`,
+        ),
+      );
+      $("fixture-counts").append(card);
+    }
+    for (const resultRow of result.results) {
+      const row = element("tr");
+      row.append(
+        element("td", resultRow.case_id),
+        element("td", resultRow.variant),
+        element(
+          "td",
+          resultRow.case_passed ? "Case passed" : "Violation observed",
+        ),
+        element("td", resultRow.response),
+      );
+      $("fixture-rows").append(row);
+    }
+    $("fixture-results").hidden = false;
+    notice(
+      "Toy cases completed. These results apply only to the bundled simulators.",
+    );
+  }),
+);
+syncForm();
+loadAssets();
+loadScans();
