@@ -59,6 +59,21 @@ than overwritten; choose another `--output-dir` for a fresh run. Demo generation
 ignores `AI_SPM_DB_PATH` and always creates its own store. See the [demo flow and
 output contract](docs/demo.md), including incomplete-run handling.
 
+## Container quick start
+
+With Docker Engine/Desktop running and Docker Compose installed:
+
+```bash
+docker compose up --build --detach --wait
+```
+
+Open <http://127.0.0.1:8000/>. The non-root application has a read-only root
+filesystem and stores inventory/scans in a named volume at `/data`. The published
+port binds to host loopback. `docker compose down` stops the service while
+retaining data; `docker compose up --detach --wait` reuses it. Set `AI_SPM_PORT`
+to change the host port. See [container architecture and data lifecycle](docs/containers.md)
+for demo generation inside the volume and intentional data removal.
+
 ## API
 
 Open <http://127.0.0.1:8000/> for the local dashboard, or use the API below.
@@ -386,7 +401,9 @@ incomplete outputs, persisted observations, and exact API/export agreement.
 The `Checks` GitHub Actions workflow runs on pushes and pull requests to `main`,
 and can also be started manually. API tests run on Python 3.10 and 3.12; a separate
 Chromium job exercises the dashboard against a temporary loopback service and
-database. Jobs need read-only repository permissions and no provider credentials.
+database. A Linux container job builds the image and verifies persistence across
+container removal/recreation, including saved reports and the generated demo.
+Jobs need read-only repository permissions and no provider credentials.
 
 Run the browser regressions locally with:
 
@@ -404,9 +421,13 @@ history, toy evaluations, pagination, hostile text, unchanged comma-bearing tags
 failed-request recovery, and a narrow mobile viewport. They start their own local
 service and never reuse the development database.
 
+With Docker running, `python tests/container_smoke.py` checks the packaged service
+in a separate Compose project and cleans up its own test resources. It needs only
+Python's standard library and Docker, and does not modify the development volume.
+
 ## Roadmap
 
-- Container packaging and persistent-volume verification.
+- Final clean-setup verification and usability polish.
 
 ## Repository structure
 
@@ -431,12 +452,17 @@ docs/evaluations.md Synthetic evaluation design and limitations
 docs/reports.md     Report contents, determinism, and reference scope
 docs/dashboard.md   Dashboard state and API flow
 docs/demo.md        Reproducible synthetic dataset and output contract
+docs/containers.md  Non-root runtime, volume lifecycle, and container checks
 tests/              Schema, API, and persistence checks
 tests/browser_smoke.py Isolated dashboard browser regressions
+tests/container_smoke.py Image and persistent-volume integration check
 .github/workflows/checks.yml Push, pull-request, and manual checks
 requirements.txt   Application dependencies
 requirements-dev.txt Test dependencies
 requirements-browser.txt Optional browser-test dependencies
+Dockerfile         Non-root Python runtime and health check
+compose.yaml       Local service with a persistent data volume
+.dockerignore      Application-only container build context
 .gitignore         Local environments and secrets excluded from Git
 README.md          Project overview and usage
 ```

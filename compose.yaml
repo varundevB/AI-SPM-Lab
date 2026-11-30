@@ -1,0 +1,21 @@
+services:
+  app:
+    build: .
+    image: ${AI_SPM_IMAGE:-ai-spm-lab:local}
+    init: true
+    environment:
+      AI_SPM_DB_PATH: ${AI_SPM_DB_PATH:-/data/inventory.sqlite3}
+    ports:
+      - "127.0.0.1:${AI_SPM_PORT:-8000}:8000"
+    volumes:
+      - inventory_data:/data
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+
+volumes:
+  inventory_data:
