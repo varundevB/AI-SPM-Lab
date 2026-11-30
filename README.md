@@ -351,9 +351,30 @@ domains, download headers, and Markdown escaping.
 Dashboard API tests verify static delivery, restrictive document headers, and
 that the public asset directory does not expose application source files.
 
+The `Checks` GitHub Actions workflow runs on pushes and pull requests to `main`,
+and can also be started manually. API tests run on Python 3.10 and 3.12; a separate
+Chromium job exercises the dashboard against a temporary loopback service and
+database. Jobs need read-only repository permissions and no provider credentials.
+
+Run the browser regressions locally with:
+
+```bash
+python -m pip install -r requirements-browser.txt
+python -m playwright install chromium
+python tests/browser_smoke.py
+```
+
+On Linux, `python -m playwright install --with-deps chromium` also installs the
+system libraries required by the browser. To use an installed Google Chrome
+instead, set `PLAYWRIGHT_CHANNEL=chrome`. Browser cases cover create/edit/delete,
+unknown versus known-empty permissions, saved findings and downloads, retained
+history, toy evaluations, pagination, hostile text, unchanged comma-bearing tags,
+failed-request recovery, and a narrow mobile viewport. They start their own local
+service and never reuse the development database.
+
 ## Roadmap
 
-- Reproducible packaging and automated regression checks.
+- Reproducible demo and container packaging.
 
 ## Repository structure
 
@@ -377,8 +398,11 @@ docs/evaluations.md Synthetic evaluation design and limitations
 docs/reports.md     Report contents, determinism, and reference scope
 docs/dashboard.md   Dashboard state and API flow
 tests/              Schema, API, and persistence checks
+tests/browser_smoke.py Isolated dashboard browser regressions
+.github/workflows/checks.yml Push, pull-request, and manual checks
 requirements.txt   Application dependencies
 requirements-dev.txt Test dependencies
+requirements-browser.txt Optional browser-test dependencies
 .gitignore         Local environments and secrets excluded from Git
 README.md          Project overview and usage
 ```

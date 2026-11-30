@@ -1,0 +1,206 @@
+"""Browser regressions against a real loopback service and a fresh database.
+
+Run explicitly with requirements-browser.txt; regular unittest discovery does
+not import Playwright. Only synthetic local records are created.
+"""
+
+import os
+import socket
+import subprocess
+import sys
+import tempfile
+import time
+import unittest
+from pathlib import Path
+from urllib.error import URLError
+from urllib.request import urlopen
+
+from playwright.sync_api import expect, sync_playwright
+
+ROOT = Path(__file__).resolve().parents[1]
+
+
+class DashboardBrowserTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.playwright = sync_playwright().start()
+        cls.addClassCleanup(cls.playwright.stop)
+        cls.browser = cls.playwright.chromium.launch(
+            channel=os.environ.get("PLAYWRIGHT_CHANNEL") or None, headless=True,
+        )
+        cls.addClassCleanup(cls.browser.close)
+
+    def setUp(self):
+        directory = tempfile.TemporaryDirectory(prefix="ai-spm-browser-")
+        self.addCleanup(directory.cleanup)
+        self.directory = Path(directory.name)
+        with socket.socket() as listener:
+            listener.bind(("127.0.0.1", 0))
+            port = listener.getsockname()[1]
+        self.url = f"http://127.0.0.1:{port}"
+        log = (self.directory / "server.log").open("w")
+        self.addCleanup(log.close)
+        self.server = subprocess.Popen(
+            [sys.executable, "-m", "uvicorn", "app.main:app", "--host", "127.0.0.1", "--port", str(port)],
+            cwd=ROOT, env={**os.environ, "AI_SPM_DB_PATH": str(self.directory / "inventory.sqlite3")},
+            stdout=log, stderr=subprocess.STDOUT,
+        )
+        self.addCleanup(self.stop_server)
+        deadline = time.monotonic() + 15
+        while time.monotonic() < deadline:
+            try:
+                with urlopen(self.url + "/health", timeout=0.5) as response:
+                    if response.status == 200:
+                        break
+            except (URLError, TimeoutError):
+                pass
+            if self.server.poll() is not None:
+                self.fail((self.directory / "server.log").read_text())
+            time.sleep(0.05)
+        else:
+            self.fail("Local service did not become ready:\n" + (self.directory / "server.log").read_text())
+        self.context = self.browser.new_context(base_url=self.url, viewport={"width": 1440, "height": 1000})
+        self.addCleanup(self.context.close)
+        self.page = self.context.new_page()
+        self.errors = []
+        self.page.on("pageerror", lambda error: self.errors.append(str(error)))
+
+    def stop_server(self):
+        if self.server.poll() is None:
+            self.server.terminate()
+            try:
+                self.server.wait(timeout=5)
+            except subprocess.TimeoutExpired:
+                self.server.kill()
+                self.server.wait(timeout=5)
+
+    def tearDown(self):
+        self.assertEqual(self.errors, [], "Browser JavaScript errors")
+
+    def json_request(self, method, path, **options):
+        response = self.page.request.fetch(path, method=method, **options)
+        self.assertTrue(response.ok, f"{method} {path}: {response.status} {response.text()}")
+        return response.json()
+
+    def test_inventory_checks_saved_findings_downloads_and_retained_history(self):
+        page = self.page
+        page.goto(self.url)
+        expect(page.locator("#asset-state")).to_contain_text("No assets")
+        expect(page.locator("#scan-state")).to_contain_text("No saved scans")
+        page.locator("#editor-title").click()
+        page.locator("#asset-name").fill("Synthetic browser agent")
+        page.locator("#asset-owner").fill("Demo team")
+        page.locator("#asset-type").select_option("agent")
+        page.locator("#save-asset").click()
+        expect(page.locator("#selected-name")).to_have_text("Synthetic browser agent")
+        asset_id = page.locator("#selected-id").inner_text()
+        asset = self.json_request("GET", f"/assets/{asset_id}")
+        self.assertIsNone(asset["security"]["permissions"])
+        page.locator("#check-asset").click()
+        expect(page.locator("#check-counts")).to_contain_text("4 unknown")
+        expect(page.locator("#report-actions")).to_be_hidden()
+
+        page.locator("#edit-asset").click()
+        page.locator("#asset-type").select_option("endpoint")
+        page.locator("#asset-url").fill("https://example.invalid/v1")
+        page.locator("#asset-auth").select_option("true")
+        page.locator("#asset-exposure").select_option("false")
+        page.locator("#permissions-known").check()
+        page.locator("#save-asset").click()
+        expect(page.locator("#notice")).to_contain_text("Asset updated")
+        self.assertEqual(self.json_request("GET", f"/assets/{asset_id}")["security"]["permissions"], [])
+        page.locator("#scan-asset").click()
+        expect(page.locator("#check-counts")).to_contain_text("4 passed")
+        expect(page.locator("#report-actions")).to_be_visible()
+        report_path = page.locator("#report-json").get_attribute("href")
+        report_response = page.request.get(report_path)
+        self.assertTrue(report_response.ok)
+        report = report_response.json()
+        self.assertEqual(report["summary"]["checks"], {"passed": 4, "failed": 0, "unknown": 0})
+        self.assertEqual(report["scan"]["asset_id"], asset_id)
+        markdown = page.request.get(page.locator("#report-markdown").get_attribute("href"))
+        self.assertTrue(markdown.ok)
+        self.assertIn("attachment;", markdown.headers["content-disposition"])
+        self.assertIn("| passed checks | 4 |", markdown.text())
+        original_bytes = report_response.body()
+
+        page.locator("#edit-asset").click()
+        page.locator("#asset-url").fill("http://example.invalid/v1")
+        page.locator("#asset-auth").select_option("false")
+        page.locator("#asset-exposure").select_option("true")
+        page.locator('input[name="permission"][value="admin"]').check()
+        page.locator("#save-asset").click()
+        expect(page.locator("#notice")).to_contain_text("Asset updated")
+        page.locator("#scan-asset").click()
+        expect(page.locator("#check-counts")).to_contain_text("4 failed")
+        expect(page.locator("#check-results .remediation")).to_have_count(4)
+        expect(page.locator("#scan-rows tr")).to_have_count(2)
+        failed_report = self.json_request("GET", page.locator("#report-json").get_attribute("href"))
+        self.assertEqual(len(failed_report["scan"]["findings"]), 4)
+        page.once("dialog", lambda dialog: dialog.accept())
+        page.locator("#delete-asset").click()
+        expect(page.locator("#asset-rows tr")).to_have_count(0)
+        expect(page.locator("#notice")).to_contain_text("deleted")
+        page.reload()
+        expect(page.locator("#scan-rows tr")).to_have_count(2)
+        page.locator("#scan-rows button").nth(1).click()
+        expect(page.locator("#check-counts")).to_contain_text("4 passed")
+        expect(page.locator("#report-json")).to_have_attribute("href", report_path)
+        self.assertEqual(page.request.get(report_path).body(), original_bytes)
+        page.locator("#related-history").click()
+        expect(page.locator("#history-scope")).to_contain_text("Synthetic browser agent")
+        expect(page.locator("#scan-rows tr")).to_have_count(2)
+        page.locator("#run-fixtures").click()
+        expect(page.locator("#fixture-rows tr")).to_have_count(12)
+        expect(page.locator("#fixture-counts")).to_contain_text("vulnerable")
+        expect(page.locator("#fixture-counts")).to_contain_text("guarded")
+
+    def test_pagination_text_safety_tag_preservation_retry_and_mobile_layout(self):
+        page = self.page
+        hostile = '<img src=x onerror="window.xssFlag=1">'
+        first_asset = None
+        for index in range(12):
+            asset = self.json_request("POST", "/assets", data={
+                "name": hostile if index == 0 else f"Synthetic agent {index}",
+                "asset_type": "agent", "owner": "Demo team", "tags": ["a,b"],
+            })
+            if first_asset is None:
+                first_asset = asset
+            self.json_request("POST", f"/assets/{asset['id']}/scans")
+        page.goto(self.url)
+        expect(page.locator("#asset-rows tr")).to_have_count(10)
+        expect(page.locator("#scan-rows tr")).to_have_count(10)
+        expect(page.locator("#asset-rows")).to_contain_text(hostile)
+        expect(page.locator("#asset-rows img")).to_have_count(0)
+        self.assertFalse(page.evaluate("Boolean(window.xssFlag)"))
+        page.locator("#assets-next").click()
+        expect(page.locator("#asset-rows tr")).to_have_count(2)
+        expect(page.locator("#assets-next")).to_be_disabled()
+        page.locator("#scans-next").click()
+        expect(page.locator("#scan-rows tr")).to_have_count(2)
+        page.locator("#assets-prev").click()
+        expect(page.locator("#asset-rows tr")).to_have_count(10)
+        page.locator("#asset-rows button").first.click()
+        expect(page.locator("#selected-name")).to_have_text(hostile)
+        page.locator("#edit-asset").click()
+        page.locator("#asset-owner").fill("Updated demo team")
+        page.locator("#save-asset").click()
+        expect(page.locator("#notice")).to_contain_text("Asset updated")
+        self.assertEqual(self.json_request("GET", f"/assets/{first_asset['id']}")["tags"], ["a,b"])
+
+        pattern = "**/assets?*"
+        page.route(pattern, lambda route: route.fulfill(status=503, json={"detail": "Synthetic inventory outage"}))
+        page.locator("#refresh-assets").click()
+        expect(page.locator("#notice")).to_contain_text("Synthetic inventory outage")
+        expect(page.locator("#asset-rows tr")).to_have_count(0)
+        page.unroute(pattern)
+        page.locator("#refresh-assets").click()
+        expect(page.locator("#asset-rows tr")).to_have_count(10)
+        expect(page.locator("#notice")).to_be_hidden()
+        page.set_viewport_size({"width": 390, "height": 844})
+        self.assertFalse(page.evaluate("document.body.scrollWidth > innerWidth"))
+        expect(page.locator("#refresh-assets")).to_be_visible()
+
+
+if __name__ == "__main__":
+    unittest.main(verbosity=2)
