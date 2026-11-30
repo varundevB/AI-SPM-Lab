@@ -14,6 +14,8 @@ pass, fail, or unknown results from stored declarations. Scans save an asset
 snapshot, all check results, and actionable findings in persistent history.
 JSON and Markdown reports export saved evidence and severity counts. Checks and
 scans do not probe live endpoints; synthetic evaluation fixtures are a separate lab.
+A reproducible demo creates three synthetic assets, saved scans, both report
+formats, and separate toy evaluation results without external services.
 
 ## Quick start
 
@@ -28,6 +30,34 @@ python -m uvicorn app.main:app --reload --host 127.0.0.1 --port 8000
 
 On Windows PowerShell, create the environment with `py -m venv .venv`, then
 activate it with `.venv\Scripts\Activate.ps1`. The remaining commands are the same.
+
+## Reproducible demo
+
+After installing the application requirements, generate a fresh demo:
+
+```bash
+python -m app.demo --output-dir demo-output
+```
+
+It writes a SQLite inventory, three saved scans, six JSON/Markdown reports,
+separate toy evaluation results, and a manifest relating all generated IDs and
+files. Scenarios show four unknown controls, four passing declarations with
+known-empty permissions, and four actionable findings. Nothing contacts the
+example endpoints. Fresh runs have fresh IDs/timestamps and the same outcomes.
+
+Start the dashboard against this dataset on macOS/Linux:
+
+```bash
+AI_SPM_DB_PATH=demo-output/inventory.sqlite3 \
+  python -m uvicorn app.main:app --host 127.0.0.1 --port 8000
+```
+
+On PowerShell, first set `$env:AI_SPM_DB_PATH = 'demo-output/inventory.sqlite3'`,
+then run the same server command. Open <http://127.0.0.1:8000/> to browse the three
+assets and their saved evidence. Existing output directories are refused rather
+than overwritten; choose another `--output-dir` for a fresh run. Demo generation
+ignores `AI_SPM_DB_PATH` and always creates its own store. See the [demo flow and
+output contract](docs/demo.md), including incomplete-run handling.
 
 ## API
 
@@ -350,6 +380,8 @@ deterministic output, historical reads, severity counts, official reference
 domains, download headers, and Markdown escaping.
 Dashboard API tests verify static delivery, restrictive document headers, and
 that the public asset directory does not expose application source files.
+Demo tests verify the CLI, preservation of existing files, independent runs,
+incomplete outputs, persisted observations, and exact API/export agreement.
 
 The `Checks` GitHub Actions workflow runs on pushes and pull requests to `main`,
 and can also be started manually. API tests run on Python 3.10 and 3.12; a separate
@@ -374,7 +406,7 @@ service and never reuse the development database.
 
 ## Roadmap
 
-- Reproducible demo and container packaging.
+- Container packaging and persistent-volume verification.
 
 ## Repository structure
 
@@ -388,6 +420,7 @@ app/
   scans.py          Scan snapshots, summaries, and failed-check findings
   evaluations.py    Deterministic vulnerable/control fixture runner
   reports.py        JSON/Markdown saved-scan exports and contextual references
+  demo.py           Fresh synthetic inventory, scans, reports, and manifest CLI
   web/              Local HTML, CSS, JavaScript, and icon assets
   fixtures/         Versioned synthetic evaluation cases
 examples/asset.json Synthetic inventory metadata; no real credentials
@@ -397,6 +430,7 @@ docs/architecture.md Architecture and request-flow diagrams
 docs/evaluations.md Synthetic evaluation design and limitations
 docs/reports.md     Report contents, determinism, and reference scope
 docs/dashboard.md   Dashboard state and API flow
+docs/demo.md        Reproducible synthetic dataset and output contract
 tests/              Schema, API, and persistence checks
 tests/browser_smoke.py Isolated dashboard browser regressions
 .github/workflows/checks.yml Push, pull-request, and manual checks

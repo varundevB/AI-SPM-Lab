@@ -1,0 +1,49 @@
+{
+  "schema_version": "1",
+  "cases": [
+    {
+      "key": "unknown-model",
+      "asset": {
+        "name": "Synthetic model with undeclared controls",
+        "asset_type": "model",
+        "owner": "Demo team",
+        "provider": "Synthetic provider",
+        "model_name": "demo-model",
+        "tags": ["synthetic", "demo"]
+      },
+      "expected_summary": {"passed": 0, "failed": 0, "unknown": 4}
+    },
+    {
+      "key": "configured-endpoint",
+      "asset": {
+        "name": "Synthetic internal endpoint",
+        "asset_type": "endpoint",
+        "owner": "Demo team",
+        "endpoint_url": "https://example.invalid/v1",
+        "tags": ["synthetic", "demo"],
+        "security": {
+          "authentication_enabled": true,
+          "internet_exposed": false,
+          "permissions": []
+        }
+      },
+      "expected_summary": {"passed": 4, "failed": 0, "unknown": 0}
+    },
+    {
+      "key": "exposed-agent",
+      "asset": {
+        "name": "Synthetic exposed agent",
+        "asset_type": "agent",
+        "owner": "Demo team",
+        "endpoint_url": "http://example.invalid/agent",
+        "tags": ["synthetic", "demo"],
+        "security": {
+          "authentication_enabled": false,
+          "internet_exposed": true,
+          "permissions": ["admin"]
+        }
+      },
+      "expected_summary": {"passed": 0, "failed": 4, "unknown": 0}
+    }
+  ]
+}

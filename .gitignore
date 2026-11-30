@@ -13,6 +13,7 @@ htmlcov/
 
 # Local inventory and SQLite transaction files
 /data/
+/demo-output/
 *.sqlite3
 *.sqlite3-*
 
