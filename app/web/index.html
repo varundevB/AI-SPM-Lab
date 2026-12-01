@@ -52,6 +52,14 @@
               Refresh
             </button>
           </div>
+          <form id="inventory-filters" class="editor" aria-label="Filter inventory">
+            <div class="form-grid">
+              <label class="wide">Search inventory<input id="inventory-query" type="search" maxlength="120" placeholder="Name, owner, provider, or model" /></label>
+              <label>Asset type<select id="inventory-type"><option value="">All types</option><option value="model">Model</option><option value="endpoint">Endpoint</option><option value="agent">Agent</option></select></label>
+              <label>Environment<select id="inventory-environment"><option value="">All environments</option><option value="development">Development</option><option value="staging">Staging</option><option value="production">Production</option></select></label>
+            </div>
+            <div class="actions"><button type="submit">Apply filters</button><button id="reset-inventory-filters" type="button" class="quiet">Clear filters</button></div>
+          </form>
           <p id="asset-state" class="muted" role="status">Loading inventory…</p>
           <div class="table-wrap">
             <table>

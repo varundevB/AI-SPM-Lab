@@ -9,6 +9,7 @@ const state = {
   editingTags: null,
   scan: null,
   filter: null,
+  inventoryFilters: {},
   busy: false,
   assetEpoch: 0,
   scanEpoch: 0,
@@ -96,7 +97,8 @@ async function loadAssets() {
   pageControls("assets", offset, 0, false, true);
   $("asset-rows").replaceChildren();
   try {
-    const rows = await request(`/assets?limit=${PAGE + 1}&offset=${offset}`);
+    const query = new URLSearchParams({limit: PAGE + 1, offset, ...state.inventoryFilters});
+    const rows = await request("/assets?" + query);
     if (epoch !== state.assetEpoch) return;
     const visible = rows.slice(0, PAGE);
     $("asset-rows").replaceChildren();
@@ -125,7 +127,9 @@ async function loadAssets() {
     }
     $("asset-state").textContent = visible.length
       ? "Select an asset to review its declarations."
-      : "No assets here yet. Add one below to begin.";
+      : Object.keys(state.inventoryFilters).length
+        ? "No assets match these filters. Clear filters or change your search."
+        : "No assets here yet. Add one below to begin.";
     pageControls("assets", offset, visible.length, rows.length > PAGE);
     if ($("notice").dataset.source === "assets") $("notice").hidden = true;
   } catch (error) {
@@ -381,6 +385,22 @@ async function loadScans() {
   }
 }
 $("asset-form").addEventListener("submit", saveAsset);
+$("inventory-filters").addEventListener("submit", (event) => {
+  event.preventDefault();
+  state.inventoryFilters = {};
+  for (const [key, id] of [["q", "inventory-query"], ["asset_type", "inventory-type"], ["environment", "inventory-environment"]]) {
+    const value = $(id).value.trim();
+    if (value) state.inventoryFilters[key] = value;
+  }
+  state.assetOffset = 0;
+  loadAssets();
+});
+$("reset-inventory-filters").addEventListener("click", () => {
+  $("inventory-filters").reset();
+  state.inventoryFilters = {};
+  state.assetOffset = 0;
+  loadAssets();
+});
 $("asset-type").addEventListener("change", syncForm);
 $("permissions-known").addEventListener("change", syncForm);
 $("cancel-edit").addEventListener("click", () => {

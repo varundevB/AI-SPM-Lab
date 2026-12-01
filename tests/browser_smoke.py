@@ -155,6 +155,27 @@ class DashboardBrowserTests(unittest.TestCase):
         expect(page.locator("#fixture-counts")).to_contain_text("vulnerable")
         expect(page.locator("#fixture-counts")).to_contain_text("guarded")
 
+    def test_inventory_filters_reset_pagination_and_explain_empty_results(self):
+        for index in range(12):
+            self.json_request("POST", "/assets", data={"name": f"Synthetic {index}", "asset_type": "agent", "owner": "Demo team"})
+        expected = self.json_request("POST", "/assets", data={"name": "Support", "asset_type": "model", "owner": "Platform", "environment": "production"})
+        page = self.page
+        page.goto(self.url)
+        page.locator("#assets-next").click()
+        expect(page.locator("#asset-page")).to_contain_text("Page 2")
+        page.locator("#inventory-query").fill("Support")
+        page.locator("#inventory-type").select_option("model")
+        page.locator("#inventory-environment").select_option("production")
+        page.locator('#inventory-filters button[type="submit"]').click()
+        expect(page.locator("#asset-rows tr")).to_have_count(1)
+        expect(page.locator("#asset-rows")).to_contain_text(expected["name"])
+        expect(page.locator("#asset-page")).to_contain_text("Page 1")
+        page.locator("#inventory-query").fill("no match")
+        page.locator('#inventory-filters button[type="submit"]').click()
+        expect(page.locator("#asset-state")).to_contain_text("No assets match")
+        page.locator("#reset-inventory-filters").click()
+        expect(page.locator("#asset-rows tr")).to_have_count(10)
+
     def test_pagination_text_safety_tag_preservation_retry_and_mobile_layout(self):
         page = self.page
         hostile = '<img src=x onerror="window.xssFlag=1">'

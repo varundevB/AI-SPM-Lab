@@ -129,7 +129,12 @@ for confirmation and retains saved scans. Lists show ten records per page with
 Previous/Next controls; page counts describe displayed records, not global totals.
 History can be filtered to a saved scan's original asset, including deleted assets.
 
-The UI includes loading, empty, validation-error, and retry states. Dynamic data
+The UI includes loading, empty, validation-error, and retry states.
+Inventory search and type/environment selectors apply together and reset paging
+to the first result page. Clear filters restores the full list; unmatched searches
+explain how to recover without presenting the inventory as globally empty.
+
+Dynamic data
 is rendered as text, and responses from superseded list/detail requests are
 ignored. See [dashboard data flow](docs/dashboard.md).
 
