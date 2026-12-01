@@ -56,11 +56,28 @@ class InventoryStore:
             )
         return asset
 
-    def list(self, limit: int = 50, offset: int = 0) -> list[Asset]:
+    @staticmethod
+    def asset_filter(q=None, asset_type=None, environment=None) -> tuple[str, tuple]:
+        clauses, values = [], []
+        if q and q.strip():
+            fields = ("name", "owner", "provider", "model_name")
+            clauses.append("(" + " OR ".join(
+                f"instr(lower(coalesce(json_extract(record, '$.{field}'), '')), lower(?)) > 0"
+                for field in fields
+            ) + ")")
+            values.extend([q.strip()] * len(fields))
+        for field, value in (("asset_type", asset_type), ("environment", environment)):
+            if value is not None:
+                clauses.append(f"json_extract(record, '$.{field}') = ?")
+                values.append(value)
+        return (" WHERE " + " AND ".join(clauses) if clauses else ""), tuple(values)
+
+    def list(self, limit: int = 50, offset: int = 0, *, q=None, asset_type=None, environment=None) -> list[Asset]:
+        where, values = self.asset_filter(q, asset_type, environment)
         with self._connection() as connection:
             rows = connection.execute(
-                "SELECT record FROM assets ORDER BY created_at, id LIMIT ? OFFSET ?",
-                (limit, offset),
+                "SELECT record FROM assets" + where + " ORDER BY created_at, id LIMIT ? OFFSET ?",
+                (*values, limit, offset),
             ).fetchall()
         return [Asset.model_validate_json(row[0]) for row in rows]
 

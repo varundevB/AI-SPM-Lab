@@ -79,9 +79,12 @@ def create_app(database_path: str | Path | None = None) -> FastAPI:
         inventory: Inventory,
         limit: Annotated[int, Query(ge=1, le=100)] = 50,
         offset: Annotated[int, Query(ge=0)] = 0,
+        q: Annotated[str | None, Query(max_length=120)] = None,
+        asset_type: Literal["model", "endpoint", "agent"] | None = None,
+        environment: Literal["development", "staging", "production"] | None = None,
     ) -> list[Asset]:
         """List oldest records first, breaking timestamp ties by UUID."""
-        return inventory.list(limit=limit, offset=offset)
+        return inventory.list(limit=limit, offset=offset, q=q, asset_type=asset_type, environment=environment)
 
     @application.get(
         "/assets/{asset_id}", response_model=Asset, tags=["Inventory"],

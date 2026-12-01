@@ -167,6 +167,12 @@ input values. Database operational errors return `503` without database paths.
 
 ### Storage
 
+Inventory lists accept combinable `q`, `asset_type`, and `environment` filters,
+applied before pagination. `q` searches name, owner, provider, and model name by
+literal substring (ASCII case-insensitive); `%` and `_` are ordinary characters.
+For example: `/assets?q=support&asset_type=agent&environment=production&limit=10`.
+An empty query is ignored; queries are limited to 120 characters.
+
 The database is created at `data/inventory.sqlite3` on startup, relative to the
 working directory. Set `AI_SPM_DB_PATH` to use a different file; parent directories
 are created automatically. For example, on macOS or Linux:
