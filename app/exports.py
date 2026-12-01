@@ -5,6 +5,7 @@ import io
 import json
 
 from app.models import Asset
+from app.scans import Scan
 
 
 def csv_cell(value) -> str:
@@ -32,4 +33,16 @@ def inventory_csv(assets: list[Asset]) -> str:
             *[json.dumps(data["security"][key]) for key in headers[9:12]],
             data["created_at"],
         ])
+    return csv_document(headers, rows)
+
+
+def scan_csv(scan: Scan) -> str:
+    findings = {finding.rule_id: finding.id for finding in scan.findings}
+    headers = ["scan_id", "asset_id", "observed_at", "asset_name", "rule_id", "status", "severity", "message", "evidence", "remediation", "finding_id"]
+    rows = [[
+        scan.id, scan.asset_id, scan.created_at.isoformat(), scan.asset_snapshot.name,
+        check.rule_id, check.status, check.severity, check.message,
+        json.dumps(check.evidence, ensure_ascii=False, sort_keys=True), check.remediation,
+        findings.get(check.rule_id),
+    ] for check in scan.evaluation.checks]
     return csv_document(headers, rows)

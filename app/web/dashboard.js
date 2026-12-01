@@ -317,6 +317,7 @@ function renderEvidence(evaluation, name, scan = null) {
     const path = "/scans/" + encodeURIComponent(scan.id) + "/report?format=";
     $("report-json").href = path + "json";
     $("report-markdown").href = path + "markdown";
+    $("report-csv").href = path + "csv";
   }
   $("check-results").replaceChildren();
   for (const check of evaluation.checks) {

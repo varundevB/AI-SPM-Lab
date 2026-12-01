@@ -371,6 +371,12 @@ are rerun, including after asset deletion. Differences do not verify remediation
 
 Export a saved scan using its UUID:
 
+The dashboard also downloads `format=csv`: a spreadsheet-safe row for every saved
+check, including passes and unknowns, with evidence, remediation, and finding ID
+where present. CSV uses the same immutable observation and remains available
+after inventory deletion. JSON/Markdown contain the contextual reference catalog;
+CSV focuses on the check table and neutralizes formula-like dynamic text.
+
 ```bash
 curl --fail --output scan-report.json \
   'http://127.0.0.1:8000/scans/<scan-id>/report?format=json'

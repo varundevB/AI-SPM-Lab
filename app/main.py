@@ -16,7 +16,7 @@ from fastapi.staticfiles import StaticFiles
 from app.checks import AssetChecks, evaluate_asset
 from app.evaluations import FixtureRequest, evaluate_fixtures
 from app.inventory import InventoryStore
-from app.exports import inventory_csv
+from app.exports import inventory_csv, scan_csv
 from app.comparisons import compare_scans
 from app.models import Asset, AssetCreate
 from app.scans import Finding, Scan, ScanRequest, ScanSummary
@@ -223,7 +223,7 @@ def create_app(database_path: str | Path | None = None) -> FastAPI:
     @application.get("/scans/{scan_id}/report", tags=["Reports"])
     def export_scan(
         scan_id: UUID, inventory: Inventory,
-        format: Literal["json", "markdown"] = "json",
+        format: Literal["json", "markdown", "csv"] = "json",
     ) -> Response:
         """Download stored scan evidence; this never reruns configuration checks."""
         scan = inventory.get_scan(scan_id)
@@ -231,10 +231,10 @@ def create_app(database_path: str | Path | None = None) -> FastAPI:
             raise HTTPException(status_code=404, detail="Scan not found")
         markdown = format == "markdown"
         return Response(
-            content=render_markdown(scan) if markdown else render_json(scan),
-            media_type="text/markdown" if markdown else "application/json",
+            content=scan_csv(scan) if format == "csv" else render_markdown(scan) if markdown else render_json(scan),
+            media_type="text/csv" if format == "csv" else "text/markdown" if markdown else "application/json",
             headers={
-                "Content-Disposition": f'attachment; filename="scan-{scan.id}.{"md" if markdown else "json"}"',
+                "Content-Disposition": f'attachment; filename="scan-{scan.id}.{"md" if markdown else format}"',
                 "X-Content-Type-Options": "nosniff", "Cache-Control": "no-store",
             },
         )

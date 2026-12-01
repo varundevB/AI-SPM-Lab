@@ -124,3 +124,15 @@ class WorkbenchTests(unittest.TestCase):
         data = self.client.get(path, params={"baseline_id": a["id"]}).json()
         self.assertEqual(data["changed_rule_count"], 0)
         self.assertEqual(data["metadata_changes"], {})
+
+    def test_scan_csv_preserves_every_check_and_neutralizes_formula_names(self):
+        asset = self.asset(name="=HYPERLINK(1)")
+        scan = self.client.post(f"/assets/{asset['id']}/scans").json()
+        response = self.client.get(f"/scans/{scan['id']}/report?format=csv")
+        self.assertEqual(response.status_code, 200)
+        rows = list(csv.DictReader(io.StringIO(response.text)))
+        self.assertEqual(len(rows), 4)
+        self.assertEqual({row["status"] for row in rows}, {"unknown"})
+        self.assertTrue(all(row["asset_name"] == "'=HYPERLINK(1)" for row in rows))
+        self.assertTrue(all(row["finding_id"] == "" for row in rows))
+        self.assertEqual(response.headers["x-content-type-options"], "nosniff")

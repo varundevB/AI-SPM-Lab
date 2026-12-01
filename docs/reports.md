@@ -1,9 +1,9 @@
 # Saved-scan reports
 
 `GET /scans/{scan_id}/report` exports a stored observation. The `format` query
-accepts `json` (default) or `markdown`; unsupported formats and invalid UUIDs
+accepts `json` (default), `markdown`, or `csv`; unsupported formats and invalid UUIDs
 return `422`, and missing scans return `404`. Download filenames use the scan
-UUID, with `.json` or `.md` extensions, attachment disposition, and `nosniff`.
+UUID, with `.json`, `.md`, or `.csv` extensions, attachment disposition, and `nosniff`.
 
 ```mermaid
 flowchart LR
@@ -14,6 +14,7 @@ flowchart LR
     Catalog["Versioned contextual reference catalog"] --> Report
     Report --> JSON["Canonical JSON download"]
     Report --> Markdown["Escaped Markdown download"]
+    Report --> CSV["Spreadsheet-safe table of every saved check"]
 ```
 
 No rule evaluator or fixture simulator is invoked. Asset snapshots, evaluation
@@ -27,6 +28,12 @@ The report schema and guidance catalog are versioned independently, currently
 order, normalizes dynamic text to one line, and escapes HTML, Markdown links,
 backticks, and table separators. No export-time timestamp is added, so the same
 scan produces identical bytes for a fixed report/catalog implementation.
+
+CSV is a flat table of all checks, including unknown/pass results. It includes
+saved asset/scan IDs, observation time, rule/status, severity, evidence JSON,
+remediation, and finding IDs where present. It omits the JSON/Markdown reference
+catalog and full metadata sections. Spreadsheet formula prefixes are neutralized
+with an apostrophe without changing stored values or JSON exports.
 
 ## Reference scope
 

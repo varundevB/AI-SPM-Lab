@@ -81,7 +81,7 @@ class ReportTests(unittest.TestCase):
                 scan = client.post(f"/assets/{asset['id']}/scans").json()
                 path = f"/scans/{scan['id']}/report"
                 original = {}
-                for format, extension, media in (("json", "json", "application/json"), ("markdown", "md", "text/markdown")):
+                for format, extension, media in (("json", "json", "application/json"), ("markdown", "md", "text/markdown"), ("csv", "csv", "text/csv")):
                     response = client.get(path, params={"format": format})
                     self.assertEqual(response.status_code, 200)
                     self.assertTrue(response.headers["content-type"].startswith(media))
