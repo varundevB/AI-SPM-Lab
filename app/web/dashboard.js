@@ -91,6 +91,8 @@ function pageControls(prefix, offset, shown, hasNext, loading = false) {
     : "No records on this page";
 }
 async function loadAssets() {
+  for (const format of ["json", "csv"])
+    $("inventory-" + format).href = "/inventory/export?" + new URLSearchParams({format, ...state.inventoryFilters});
   const epoch = ++state.assetEpoch,
     offset = state.assetOffset;
   $("asset-state").textContent = "Loading inventory…";

@@ -1,6 +1,8 @@
 """Filtering and observation-workbench API regressions with isolated state."""
 
 import tempfile
+import csv
+import io
 import unittest
 from pathlib import Path
 
@@ -40,3 +42,20 @@ class WorkbenchTests(unittest.TestCase):
         self.assertEqual(self.client.get("/assets?asset_type=bad").status_code, 422)
         self.assertEqual(self.client.get("/assets?environment=bad").status_code, 422)
         self.assertEqual(self.client.get("/assets", params={"q": "x" * 121}).status_code, 422)
+
+    def test_inventory_exports_preserve_data_and_bound_filtered_pages(self):
+        expected = self.asset(name="=SUM(1,2)", owner="@formula", tags=["comma,value"])
+        self.asset(name="Other")
+        response = self.client.get("/inventory/export?limit=1")
+        self.assertEqual(response.json()["assets"], [expected])
+        self.assertEqual(response.json()["next_offset"], 1)
+        self.assertTrue(response.json()["has_more"])
+        response = self.client.get("/inventory/export", params={"format": "csv", "q": "SUM"})
+        row = list(csv.DictReader(io.StringIO(response.text)))[0]
+        self.assertEqual(row["name"], "'=SUM(1,2)")
+        self.assertEqual(row["owner"], "'@formula")
+        self.assertEqual(row["permissions"], "null")
+        self.assertEqual(row["tags"], '["comma,value"]')
+        self.assertEqual(response.headers["x-export-has-more"], "false")
+        self.assertEqual(self.client.get(f"/assets/{expected['id']}").json(), expected)
+        self.assertEqual(self.client.get("/inventory/export?limit=1001").status_code, 422)

@@ -1,6 +1,7 @@
 """AI-SPM-Lab API application and persistent inventory routes."""
 
 import os
+import json
 import sqlite3
 from contextlib import asynccontextmanager
 from pathlib import Path
@@ -15,6 +16,7 @@ from fastapi.staticfiles import StaticFiles
 from app.checks import AssetChecks, evaluate_asset
 from app.evaluations import FixtureRequest, evaluate_fixtures
 from app.inventory import InventoryStore
+from app.exports import inventory_csv
 from app.models import Asset, AssetCreate
 from app.scans import Finding, Scan, ScanRequest, ScanSummary
 from app.reports import render_json, render_markdown
@@ -85,6 +87,28 @@ def create_app(database_path: str | Path | None = None) -> FastAPI:
     ) -> list[Asset]:
         """List oldest records first, breaking timestamp ties by UUID."""
         return inventory.list(limit=limit, offset=offset, q=q, asset_type=asset_type, environment=environment)
+
+    @application.get("/inventory/export", tags=["Inventory"])
+    def export_inventory(
+        inventory: Inventory, format: Literal["json", "csv"] = "json",
+        q: Annotated[str | None, Query(max_length=120)] = None,
+        asset_type: Literal["model", "endpoint", "agent"] | None = None,
+        environment: Literal["development", "staging", "production"] | None = None,
+        limit: Annotated[int, Query(ge=1, le=1000)] = 1000,
+        offset: Annotated[int, Query(ge=0)] = 0,
+    ) -> Response:
+        rows = inventory.list(limit=limit + 1, offset=offset, q=q, asset_type=asset_type, environment=environment)
+        has_more, visible = len(rows) > limit, rows[:limit]
+        next_offset = offset + limit if has_more else None
+        content = inventory_csv(visible) if format == "csv" else json.dumps({
+            "schema_version": "1", "basis": "declared_inventory", "assets": [a.model_dump(mode="json") for a in visible],
+            "returned": len(visible), "has_more": has_more, "next_offset": next_offset,
+        }, ensure_ascii=False, indent=2, sort_keys=True) + "\n"
+        return Response(content, media_type="text/csv" if format == "csv" else "application/json", headers={
+            "Content-Disposition": f'attachment; filename="inventory.{format}"',
+            "X-Content-Type-Options": "nosniff", "Cache-Control": "no-store",
+            "X-Export-Has-More": str(has_more).lower(), "X-Export-Next-Offset": "" if next_offset is None else str(next_offset),
+        })
 
     @application.get(
         "/assets/{asset_id}", response_model=Asset, tags=["Inventory"],

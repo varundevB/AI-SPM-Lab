@@ -178,6 +178,14 @@ literal substring (ASCII case-insensitive); `%` and `_` are ordinary characters.
 For example: `/assets?q=support&asset_type=agent&environment=production&limit=10`.
 An empty query is ignored; queries are limited to 120 characters.
 
+`GET /inventory/export?format=json|csv` downloads matching inventory with the same
+filters. Export pages contain at most 1,000 records; `limit` and `offset` control
+paging. JSON includes `has_more`/`next_offset`; both formats expose
+`X-Export-Has-More` and `X-Export-Next-Offset`. Dashboard export links follow the
+applied inventory filters. CSV quotes fields and prefixes spreadsheet-formula
+text with an apostrophe; JSON preserves original values. Null controls and empty
+permission lists remain distinct. Exports describe inventory, not scan findings.
+
 The database is created at `data/inventory.sqlite3` on startup, relative to the
 working directory. Set `AI_SPM_DB_PATH` to use a different file; parent directories
 are created automatically. For example, on macOS or Linux:
