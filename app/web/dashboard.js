@@ -15,6 +15,7 @@ const state = {
   assetEpoch: 0,
   scanEpoch: 0,
   detailEpoch: 0,
+  overviewEpoch: 0,
 };
 const PAGE = 10;
 const element = (tag, text, className) => {
@@ -81,9 +82,31 @@ async function action(button, work, mutation = false) {
   } finally {
     button.disabled = false;
     button.removeAttribute("aria-busy");
-    if (mutation) state.busy = false;
+    if (mutation) {
+      state.busy = false;
+      loadOverview();
+    }
   }
 }
+async function loadOverview() {
+  const epoch = ++state.overviewEpoch;
+  $("overview-state").textContent = "Loading overview…";
+  $("overview-values").hidden = true;
+  try {
+    const data = await request("/overview");
+    if (epoch !== state.overviewEpoch) return;
+    for (const [id, key] of [["metric-assets", "inventory_total"], ["metric-unscanned", "assets_without_saved_scans"], ["metric-findings", "assets_with_findings"], ["metric-unknowns", "assets_with_unknowns"]])
+      $(id).textContent = data[key];
+    $("overview-history").textContent = `${data.saved_scan_total} saved observations, including retained history for deleted assets.`;
+    $("overview-state").textContent = "Counts from stored inventory and saved evidence.";
+    $("overview-values").hidden = false;
+  } catch {
+    if (epoch === state.overviewEpoch)
+      $("overview-state").textContent = "Overview unavailable. Use Refresh overview to retry.";
+  }
+}
+$("refresh-overview").addEventListener("click", loadOverview);
+
 function pageControls(prefix, offset, shown, hasNext, loading = false) {
   $(prefix + "-prev").disabled = loading || offset === 0;
   $(prefix + "-next").disabled = loading || !hasNext;
@@ -561,5 +584,6 @@ $("run-fixtures").addEventListener("click", () =>
   }),
 );
 syncForm();
+loadOverview();
 loadAssets();
 loadScans();

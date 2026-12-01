@@ -1,3 +1,11 @@
+.overview-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 16px;
+  margin: 20px 0;
+}
+.overview-grid strong { display: block; font-size: 2rem; }
+.overview-grid span { display: block; font-size: 0.85rem; }
 :root {
   --ink: #1b302d;
   --muted: #687974;

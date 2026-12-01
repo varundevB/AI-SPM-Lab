@@ -155,6 +155,22 @@ class DashboardBrowserTests(unittest.TestCase):
         expect(page.locator("#fixture-counts")).to_contain_text("vulnerable")
         expect(page.locator("#fixture-counts")).to_contain_text("guarded")
 
+    def test_overview_exposes_unscanned_assets_and_does_not_follow_list_filters(self):
+        asset = self.json_request("POST", "/assets", data={"name": "Observed", "asset_type": "agent", "owner": "Demo team"})
+        self.json_request("POST", f"/assets/{asset['id']}/scans")
+        self.json_request("POST", f"/assets/{asset['id']}/scans")
+        self.json_request("POST", "/assets", data={"name": "Unscanned", "asset_type": "model", "owner": "Demo team"})
+        page = self.page
+        page.goto(self.url)
+        expect(page.locator("#metric-assets")).to_have_text("2")
+        expect(page.locator("#metric-unscanned")).to_have_text("1")
+        expect(page.locator("#metric-unknowns")).to_have_text("1")
+        expect(page.locator("#overview-history")).to_contain_text("2 saved observations")
+        page.locator("#inventory-query").fill("missing")
+        page.locator('#inventory-filters button[type="submit"]').click()
+        expect(page.locator("#asset-rows tr")).to_have_count(0)
+        expect(page.locator("#metric-assets")).to_have_text("2")
+
     def test_history_result_filters_are_independent_and_clearable(self):
         unknown = self.json_request("POST", "/assets", data={"name": "Unknown agent", "asset_type": "agent", "owner": "Demo team"})
         self.json_request("POST", f"/assets/{unknown['id']}/scans")

@@ -41,6 +41,20 @@
         endpoints are not probed.
       </p>
       <p id="notice" class="notice" role="status" aria-live="polite" hidden></p>
+      <section class="panel" aria-labelledby="overview-title">
+        <div class="panel-heading"><h2 id="overview-title">Inventory overview</h2><button id="refresh-overview" type="button" class="quiet">Refresh overview</button></div>
+        <p id="overview-state" class="muted" role="status">Loading overview…</p>
+        <div id="overview-values" hidden>
+          <div class="overview-grid">
+            <div><strong id="metric-assets">—</strong><span>Inventory assets</span></div>
+            <div><strong id="metric-unscanned">—</strong><span>Without saved scans</span></div>
+            <div><strong id="metric-findings">—</strong><span>With saved findings</span></div>
+            <div><strong id="metric-unknowns">—</strong><span>With saved unknowns</span></div>
+          </div>
+          <p id="overview-history" class="muted"></p>
+          <p class="hint">All inventory, independent of filters. Findings and unknowns use each current asset's latest saved observation, which can predate edits.</p>
+        </div>
+      </section>
       <div class="workspace-grid">
         <section id="inventory" class="panel">
           <div class="panel-heading">

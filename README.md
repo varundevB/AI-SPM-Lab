@@ -113,7 +113,12 @@ security posture. The current application needs no external API credentials.
 ## Local dashboard
 
 The home page connects the same stored inventory, checks, scan history, findings,
-and report downloads in one workspace. It requires JavaScript and loads its
+overview counts, and report downloads in one workspace. Overview cards show all
+inventory, unscanned assets, and current assets with saved findings/unknowns,
+independent of list filters. They refresh after mutations and have a dedicated
+retry control; unavailable data is not displayed as zero.
+
+It requires JavaScript and loads its
 scripts and styles locally, without a frontend build or external asset services.
 
 1. Add an asset, leaving controls unknown until their configuration is known.
