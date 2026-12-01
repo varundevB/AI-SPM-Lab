@@ -5,6 +5,8 @@ import csv
 import io
 import unittest
 from pathlib import Path
+from unittest.mock import patch
+from uuid import uuid4
 
 from fastapi.testclient import TestClient
 
@@ -95,3 +97,30 @@ class WorkbenchTests(unittest.TestCase):
         self.assertEqual(summary["assets_with_saved_scans"], 0)
         self.assertEqual(summary["latest_observation_checks"], {"passed": 0, "failed": 0, "unknown": 0})
         self.assertEqual(self.client.get(f"/assets/{unscanned['id']}").status_code, 200)
+
+    def test_comparison_preserves_unknown_transitions_and_survives_deletion(self):
+        asset = self.asset()
+        baseline = self.client.post(f"/assets/{asset['id']}/scans").json()
+        self.client.put(f"/assets/{asset['id']}", json={"name": "Updated", "owner": "Team", "asset_type": "agent", "endpoint_url": "https://example.invalid", "security": {"authentication_enabled": True, "internet_exposed": False, "permissions": []}})
+        target = self.client.post(f"/assets/{asset['id']}/scans").json()
+        self.client.delete(f"/assets/{asset['id']}")
+        with patch("app.scans.evaluate_asset", side_effect=RuntimeError("No reevaluation")):
+            response = self.client.get(f"/scans/{target['id']}/comparison", params={"baseline_id": baseline["id"]})
+        self.assertEqual(response.status_code, 200)
+        data = response.json()
+        self.assertEqual(data["summary_delta"], {"passed": 4, "failed": 0, "unknown": -4})
+        self.assertEqual(data["changed_rule_count"], 4)
+        self.assertTrue(all(rule["status_changed"] for rule in data["rules"]))
+        self.assertEqual(data["metadata_changes"]["name"], {"before": "Demo", "after": "Updated"})
+        self.assertEqual(self.client.get(f"/scans/{baseline['id']}").json(), baseline)
+
+    def test_comparison_rejects_unrelated_or_missing_scans_and_accepts_identical_scan(self):
+        first, second = self.asset(), self.asset()
+        a = self.client.post(f"/assets/{first['id']}/scans").json()
+        b = self.client.post(f"/assets/{second['id']}/scans").json()
+        path = f"/scans/{a['id']}/comparison"
+        self.assertEqual(self.client.get(path, params={"baseline_id": b["id"]}).status_code, 409)
+        self.assertEqual(self.client.get(path, params={"baseline_id": str(uuid4())}).status_code, 404)
+        data = self.client.get(path, params={"baseline_id": a["id"]}).json()
+        self.assertEqual(data["changed_rule_count"], 0)
+        self.assertEqual(data["metadata_changes"], {})

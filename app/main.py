@@ -17,6 +17,7 @@ from app.checks import AssetChecks, evaluate_asset
 from app.evaluations import FixtureRequest, evaluate_fixtures
 from app.inventory import InventoryStore
 from app.exports import inventory_csv
+from app.comparisons import compare_scans
 from app.models import Asset, AssetCreate
 from app.scans import Finding, Scan, ScanRequest, ScanSummary
 from app.reports import render_json, render_markdown
@@ -203,6 +204,16 @@ def create_app(database_path: str | Path | None = None) -> FastAPI:
         if scan is None:
             raise HTTPException(status_code=404, detail="Scan not found")
         return scan.findings
+
+    @application.get("/scans/{scan_id}/comparison", tags=["Scans"])
+    def compare_observations(scan_id: UUID, baseline_id: UUID, inventory: Inventory) -> dict:
+        baseline, target = inventory.get_scan(baseline_id), inventory.get_scan(scan_id)
+        if baseline is None or target is None:
+            raise HTTPException(status_code=404, detail="Scan not found")
+        try:
+            return compare_scans(baseline, target)
+        except ValueError as error:
+            raise HTTPException(status_code=409, detail=str(error)) from error
 
     @application.post("/evaluations/fixtures", tags=["Synthetic evaluations"])
     def run_fixture_evaluation(payload: FixtureRequest | None = None) -> dict:

@@ -342,6 +342,13 @@ as current checks and do not track remediation status across observations.
 
 ## Report downloads
 
+Compare two saved observations with
+`GET /scans/<target-id>/comparison?baseline_id=<baseline-id>`. The response includes
+rule status/evidence differences, snapshot metadata changes, and separate
+pass/fail/unknown count deltas. Both scans must belong to the same asset and
+policy/rule set (`409` otherwise). Direction follows the chosen IDs; no rules
+are rerun, including after asset deletion. Differences do not verify remediation.
+
 Export a saved scan using its UUID:
 
 ```bash
