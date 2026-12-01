@@ -220,6 +220,22 @@ unauthenticated local development service; keep it bound to `127.0.0.1`.
 
 ## Inventory record validation
 
+Create a consistent backup, including committed SQLite WAL data, without stopping
+the app:
+
+```bash
+python -m app.backup --database data/inventory.sqlite3 --output backups/snapshot.sqlite3
+```
+
+The command uses SQLite's online backup API, checks integrity and expected tables,
+and prints asset/scan counts plus a SHA-256 digest. It refuses existing output
+files, never creates a missing source database, and removes its own failed output.
+Source selection defaults to `AI_SPM_DB_PATH` or `data/inventory.sqlite3`; outputs
+are created with owner-only permissions where supported. To inspect a backup,
+start a separate local app with `AI_SPM_DB_PATH` pointing to it. Keep the original
+database; no restore command overwrites it. In Compose, run
+`docker compose exec -T app python -m app.backup --output /data/backups/snapshot.sqlite3`.
+
 `AssetCreate` validates user-supplied metadata. `Asset` adds a UUID and a UTC
 creation time. The synthetic record in [`examples/asset.json`](examples/asset.json)
 can be validated locally without contacting an endpoint:

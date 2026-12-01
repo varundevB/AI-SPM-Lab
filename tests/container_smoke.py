@@ -73,6 +73,8 @@ class ContainerSmokeTests(unittest.TestCase):
         duplicate = self.compose("exec", "-T", "app", "python", "-m", "app.demo", "--output-dir", "/data/synthetic-demo", check=False)
         self.assertEqual(duplicate.returncode, 2)
         self.assertIn("not overwritten", duplicate.stderr)
+        backup = json.loads(self.compose("exec", "-T", "app", "python", "-m", "app.backup", "--output", "/data/backups/snapshot.sqlite3").stdout)
+        self.assertEqual((backup["assets"], backup["scans"]), (1, 1))
 
         # Remove the container and network, retaining the named volume.
         self.compose("down")

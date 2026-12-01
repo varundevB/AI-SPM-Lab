@@ -14,6 +14,7 @@ htmlcov/
 # Local inventory and SQLite transaction files
 /data/
 /demo-output/
+/backups/
 *.sqlite3
 *.sqlite3-*
 
