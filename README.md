@@ -143,6 +143,13 @@ ignored. See [dashboard data flow](docs/dashboard.md).
 
 ## Inventory API
 
+`GET /overview` returns total inventory, type/environment groups, assets without
+saved scans, all historical scan counts, and separate check/finding/unknown
+counts from each current asset's latest saved observation. It uses one database
+snapshot without rerunning rules. Deleted assets remain in the history total,
+but do not contribute to current-inventory observation counts. Edited inventory
+may have older saved evidence. See [workbench data semantics](docs/workbench.md).
+
 Create an asset using the synthetic example, then list the inventory:
 
 ```bash

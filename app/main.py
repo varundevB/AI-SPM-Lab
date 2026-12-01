@@ -70,6 +70,11 @@ def create_app(database_path: str | Path | None = None) -> FastAPI:
         """Confirm application availability; this does not assess security."""
         return {"status": "ok"}
 
+    @application.get("/overview", tags=["Inventory"])
+    def overview(inventory: Inventory) -> dict:
+        """Count current inventory and its latest saved observations without reevaluation."""
+        return inventory.overview()
+
     @application.post("/assets", response_model=Asset, status_code=201, tags=["Inventory"])
     def create_asset(payload: AssetCreate, response: Response, inventory: Inventory) -> Asset:
         asset = inventory.create(payload)

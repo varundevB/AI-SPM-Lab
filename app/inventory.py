@@ -159,3 +159,37 @@ class InventoryStore:
                 "SELECT record FROM scans WHERE id = ?", (str(scan_id),)
             ).fetchone()
         return None if row is None else Scan.model_validate_json(row[0])
+
+    def overview(self) -> dict:
+        summary = {
+            "basis": "latest_saved_observations_for_current_inventory",
+            "inventory_total": 0, "saved_scan_total": 0,
+            "by_type": {key: 0 for key in ("model", "endpoint", "agent")},
+            "by_environment": {key: 0 for key in ("development", "staging", "production")},
+            "assets_with_saved_scans": 0, "assets_without_saved_scans": 0,
+            "assets_with_findings": 0, "assets_with_unknowns": 0,
+            "latest_observation_checks": {"passed": 0, "failed": 0, "unknown": 0},
+        }
+        with self._connection() as connection:
+            connection.execute("BEGIN")
+            summary["saved_scan_total"] = connection.execute("SELECT count(*) FROM scans").fetchone()[0]
+            rows = connection.execute(
+                "SELECT assets.record, (SELECT scans.record FROM scans WHERE scans.asset_id = assets.id "
+                "ORDER BY scans.created_at DESC, scans.id DESC LIMIT 1) FROM assets"
+            )
+            for record, observation in rows:
+                asset = Asset.model_validate_json(record)
+                summary["inventory_total"] += 1
+                summary["by_type"][asset.asset_type] += 1
+                summary["by_environment"][asset.environment] += 1
+                if observation is None:
+                    summary["assets_without_saved_scans"] += 1
+                    continue
+                scan = Scan.model_validate_json(observation)
+                summary["assets_with_saved_scans"] += 1
+                counts = scan.evaluation.summary
+                summary["assets_with_findings"] += int(counts.failed > 0)
+                summary["assets_with_unknowns"] += int(counts.unknown > 0)
+                for key, value in counts.model_dump().items():
+                    summary["latest_observation_checks"][key] += value
+        return summary
