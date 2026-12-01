@@ -292,8 +292,13 @@ curl 'http://127.0.0.1:8000/scans/<scan-id>'
 curl 'http://127.0.0.1:8000/scans/<scan-id>/findings'
 ```
 
-No body is required to create a scan; `{}` is also accepted. The server reads the
-stored asset and generates scan data itself. Supplied IDs, findings, or evaluation
+No body is required to create a scan; `{}` is also accepted.
+History supports a literal `q` search of saved asset names and
+combinable `has_findings=true|false` and `has_unknowns=true|false` filters, alongside
+`asset_id`. Filters use the captured observation, including after asset deletion,
+and apply before pagination. Neither filter reevaluates present-day configuration.
+
+The server reads the stored asset and generates scan data itself. Supplied IDs, findings, or evaluation
 results are rejected. Every successful `POST` creates a separate observation.
 
 | Saved field | Meaning |

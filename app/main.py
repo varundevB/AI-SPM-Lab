@@ -172,9 +172,12 @@ def create_app(database_path: str | Path | None = None) -> FastAPI:
         asset_id: UUID | None = None,
         limit: Annotated[int, Query(ge=1, le=100)] = 50,
         offset: Annotated[int, Query(ge=0)] = 0,
+        q: Annotated[str | None, Query(max_length=120)] = None,
+        has_findings: bool | None = None,
+        has_unknowns: bool | None = None,
     ) -> list[ScanSummary]:
         """List saved observations newest first, optionally filtered by asset UUID."""
-        return inventory.list_scans(asset_id=asset_id, limit=limit, offset=offset)
+        return inventory.list_scans(asset_id=asset_id, limit=limit, offset=offset, q=q, has_findings=has_findings, has_unknowns=has_unknowns)
 
     @application.get(
         "/scans/{scan_id}", response_model=Scan, tags=["Scans"],

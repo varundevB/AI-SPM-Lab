@@ -59,3 +59,18 @@ class WorkbenchTests(unittest.TestCase):
         self.assertEqual(response.headers["x-export-has-more"], "false")
         self.assertEqual(self.client.get(f"/assets/{expected['id']}").json(), expected)
         self.assertEqual(self.client.get("/inventory/export?limit=1001").status_code, 422)
+
+    def test_history_filters_use_saved_evidence_even_after_inventory_deletion(self):
+        unknown = self.asset(name="Support unknown")
+        self.client.post(f"/assets/{unknown['id']}/scans")
+        exposed = self.asset(name="Support exposed", endpoint_url="http://example.invalid", security={"authentication_enabled": False, "internet_exposed": True, "permissions": ["admin"]})
+        first = self.client.post(f"/assets/{exposed['id']}/scans").json()
+        second = self.client.post(f"/assets/{exposed['id']}/scans").json()
+        self.client.delete(f"/assets/{exposed['id']}")
+        params = {"q": "SUPPORT", "has_findings": "true", "has_unknowns": "false", "limit": 1, "offset": 1, "asset_id": exposed["id"]}
+        rows = self.client.get("/scans", params=params).json()
+        self.assertEqual([s["id"] for s in rows], [first["id"]])
+        self.assertNotEqual(first["id"], second["id"])
+        rows = self.client.get("/scans?has_findings=false&has_unknowns=true").json()
+        self.assertEqual([s["asset_id"] for s in rows], [unknown["id"]])
+        self.assertEqual(self.client.get("/scans?has_findings=maybe").status_code, 422)

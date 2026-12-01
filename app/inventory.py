@@ -131,13 +131,23 @@ class InventoryStore:
         return scan
 
     def list_scans(
-        self, asset_id: UUID | None = None, limit: int = 50, offset: int = 0
+        self, asset_id: UUID | None = None, limit: int = 50, offset: int = 0,
+        *, q=None, has_findings=None, has_unknowns=None,
     ) -> list[ScanSummary]:
         statement = "SELECT record FROM scans"
-        parameters: tuple = ()
+        clauses, parameters = [], []
         if asset_id is not None:
-            statement += " WHERE asset_id = ?"
-            parameters = (str(asset_id),)
+            clauses.append("asset_id = ?")
+            parameters.append(str(asset_id))
+        if q and q.strip():
+            clauses.append("instr(lower(json_extract(record, '$.asset_snapshot.name')), lower(?)) > 0")
+            parameters.append(q.strip())
+        for field, value in (("failed", has_findings), ("unknown", has_unknowns)):
+            if value is not None:
+                clauses.append(f"(json_extract(record, '$.evaluation.summary.{field}') > 0) = ?")
+                parameters.append(value)
+        if clauses:
+            statement += " WHERE " + " AND ".join(clauses)
         statement += " ORDER BY created_at DESC, id DESC LIMIT ? OFFSET ?"
         with self._connection() as connection:
             rows = connection.execute(statement, (*parameters, limit, offset)).fetchall()
