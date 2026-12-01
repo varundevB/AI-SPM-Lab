@@ -81,6 +81,9 @@ Open <http://127.0.0.1:8000/> for the local dashboard, or use the API below.
 | Method | Path | Purpose |
 | --- | --- | --- |
 | GET | `/health` | Application health |
+| GET | `/ready` | Required storage reads; sanitized `503` when unavailable |
+| GET | `/overview` | Inventory totals and latest saved-observation counts |
+| GET | `/inventory/export` | Filtered JSON/CSV inventory page |
 | GET | `/docs` | Interactive API documentation |
 | GET | `/openapi.json` | OpenAPI specification |
 | POST | `/assets` | Create an asset; returns `201` and a `Location` header |
@@ -93,7 +96,8 @@ Open <http://127.0.0.1:8000/> for the local dashboard, or use the API below.
 | GET | `/scans` | List scan summaries newest first; optional `asset_id`, `limit`, and `offset` |
 | GET | `/scans/{scan_id}` | Read the saved asset snapshot, evaluation, and findings |
 | GET | `/scans/{scan_id}/findings` | Read failed-check findings for a saved scan |
-| GET | `/scans/{scan_id}/report` | Download saved evidence as `format=json` (default) or `format=markdown` |
+| GET | `/scans/{scan_id}/comparison` | Compare with an explicit same-asset `baseline_id` |
+| GET | `/scans/{scan_id}/report` | Download saved evidence as `format=json` (default), `markdown`, or `csv` |
 | POST | `/evaluations/fixtures` | Run bundled synthetic vulnerable/control cases; no real model is tested |
 
 ```bash
@@ -109,6 +113,9 @@ Expected response: HTTP `200 OK` with:
 Open <http://127.0.0.1:8000/docs> to explore the API. Stop the server with `Ctrl+C`.
 The health endpoint confirms application availability; it does not evaluate
 security posture. The current application needs no external API credentials.
+`/ready` also probes required database reads and returns `503` if unavailable,
+without leaking paths or recreating a missing database. It does not prove write
+access. The container health check uses this readiness endpoint.
 
 ## Local dashboard
 
@@ -513,6 +520,9 @@ app/
   scans.py          Scan snapshots, summaries, and failed-check findings
   evaluations.py    Deterministic vulnerable/control fixture runner
   reports.py        JSON/Markdown saved-scan exports and contextual references
+  exports.py        Spreadsheet-safe inventory and scan CSV exports
+  comparisons.py    Immutable observation comparison
+  backup.py         Consistent non-overwriting SQLite backup CLI
   demo.py           Fresh synthetic inventory, scans, reports, and manifest CLI
   web/              Local HTML, CSS, JavaScript, and icon assets
   fixtures/         Versioned synthetic evaluation cases
@@ -523,6 +533,7 @@ docs/architecture.md Architecture and request-flow diagrams
 docs/evaluations.md Synthetic evaluation design and limitations
 docs/reports.md     Report contents, determinism, and reference scope
 docs/dashboard.md   Dashboard state and API flow
+docs/workbench.md   Filtering, overview, and comparison semantics
 docs/demo.md        Reproducible synthetic dataset and output contract
 docs/containers.md  Non-root runtime, volume lifecycle, and container checks
 tests/              Schema, API, and persistence checks

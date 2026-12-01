@@ -54,6 +54,7 @@ class ContainerSmokeTests(unittest.TestCase):
         self.url = self.application_url()
         self.assertEqual(self.compose("exec", "-T", "app", "id", "-u").stdout.strip(), "10001")
         self.assertEqual(json.loads(self.request("GET", "/health")), {"status": "ok"})
+        self.assertEqual(json.loads(self.request("GET", "/ready")), {"status": "ready", "storage": "readable"})
         self.assertIn(b"Your assets. Their evidence.", self.request("GET", "/"))
         self.assertIn(b'"use strict"', self.request("GET", "/static/dashboard.js"))
         self.assertEqual(json.loads(self.request("GET", "/assets")), [])

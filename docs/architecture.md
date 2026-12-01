@@ -9,12 +9,29 @@
 | `app/inventory.py` | Parameterized SQLite queries, scan transactions, and record serialization |
 | `app/checks.py` | Pure configuration rules, evidence, and separate pass/fail/unknown counts |
 | `app/scans.py` | Asset snapshots, observation IDs, summaries, and failed-check findings |
+| `app/comparisons.py` | Differences between compatible immutable scan observations |
+| `app/exports.py` | Spreadsheet-safe inventory and saved-check CSV tables |
+| `app/backup.py` | Consistent online SQLite backups with overwrite refusal and integrity checks |
 | SQLite file | Durable inventory and scan records across restarts |
 
 `create_app(database_path)` allows each application instance to use a separate
 database. Without an explicit argument, it reads `AI_SPM_DB_PATH` or uses
 `data/inventory.sqlite3`. Startup creates the parent directory and missing tables/indexes.
 Importing the module alone does not create the database.
+
+`GET /health` checks application liveness. `GET /ready` opens the existing database
+read-only and probes the required asset/scan columns; a missing, locked, corrupt,
+or inaccessible database returns a sanitized `503` without creating a new file.
+It does not prove that writes will succeed or that assets are secure.
+
+```mermaid
+flowchart LR
+    Ready["Readiness request"] --> Existing["Open existing SQLite database read-only"]
+    Existing --> Reads{"Required table reads succeed?"}
+    Reads -->|"Yes"| Success["200 readable storage"]
+    Existing -->|"Cannot open"| Unavailable["503 without database details"]
+    Reads -->|"No"| Unavailable
+```
 
 Each repository operation opens a short-lived SQLite connection. Writes commit
 before the HTTP handler returns success, failed transactions roll back, and the

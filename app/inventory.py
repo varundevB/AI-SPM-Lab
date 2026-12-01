@@ -56,6 +56,12 @@ class InventoryStore:
             )
         return asset
 
+    def check_readable(self) -> None:
+        """Probe required schema without creating a missing file or changing data."""
+        with closing(sqlite3.connect(self.path.as_uri() + "?mode=ro", uri=True, timeout=1.0)) as connection:
+            connection.execute("SELECT id, created_at, record FROM assets LIMIT 1").fetchone()
+            connection.execute("SELECT id, asset_id, created_at, record FROM scans LIMIT 1").fetchone()
+
     @staticmethod
     def asset_filter(q=None, asset_type=None, environment=None) -> tuple[str, tuple]:
         clauses, values = [], []

@@ -71,6 +71,15 @@ def create_app(database_path: str | Path | None = None) -> FastAPI:
         """Confirm application availability; this does not assess security."""
         return {"status": "ok"}
 
+    @application.get("/ready", tags=["Health"], responses={503: {"description": "Inventory storage is not readable"}})
+    def readiness(inventory: Inventory) -> JSONResponse:
+        """Check required storage reads without creating files or testing live assets."""
+        try:
+            inventory.check_readable()
+        except sqlite3.Error:
+            return JSONResponse(status_code=503, content={"status": "unavailable", "storage": "unavailable"}, headers={"Cache-Control": "no-store"})
+        return JSONResponse(content={"status": "ready", "storage": "readable"}, headers={"Cache-Control": "no-store"})
+
     @application.get("/overview", tags=["Inventory"])
     def overview(inventory: Inventory) -> dict:
         """Count current inventory and its latest saved observations without reevaluation."""

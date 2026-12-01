@@ -49,7 +49,7 @@ class DashboardBrowserTests(unittest.TestCase):
         deadline = time.monotonic() + 15
         while time.monotonic() < deadline:
             try:
-                with urlopen(self.url + "/health", timeout=0.5) as response:
+                with urlopen(self.url + "/ready", timeout=0.5) as response:
                     if response.status == 200:
                         break
             except (URLError, TimeoutError):
@@ -122,6 +122,10 @@ class DashboardBrowserTests(unittest.TestCase):
         self.assertTrue(markdown.ok)
         self.assertIn("attachment;", markdown.headers["content-disposition"])
         self.assertIn("| passed checks | 4 |", markdown.text())
+        csv_export = page.request.get(page.locator("#report-csv").get_attribute("href"))
+        self.assertTrue(csv_export.ok)
+        self.assertIn("text/csv", csv_export.headers["content-type"])
+        self.assertIn("AUTH-001", csv_export.text())
         original_bytes = report_response.body()
 
         page.locator("#edit-asset").click()

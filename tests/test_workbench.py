@@ -3,6 +3,7 @@
 import tempfile
 import csv
 import io
+import sqlite3
 import unittest
 from pathlib import Path
 from unittest.mock import patch
@@ -136,3 +137,19 @@ class WorkbenchTests(unittest.TestCase):
         self.assertTrue(all(row["asset_name"] == "'=HYPERLINK(1)" for row in rows))
         self.assertTrue(all(row["finding_id"] == "" for row in rows))
         self.assertEqual(response.headers["x-content-type-options"], "nosniff")
+
+    def test_readiness_checks_storage_without_changing_liveness_or_leaking_errors(self):
+        self.assertEqual(self.client.get("/ready").json(), {"status": "ready", "storage": "readable"})
+        with patch("app.inventory.InventoryStore.check_readable", side_effect=sqlite3.DatabaseError("private/path/database.sqlite3")):
+            response = self.client.get("/ready")
+        self.assertEqual(response.status_code, 503)
+        self.assertEqual(response.json(), {"status": "unavailable", "storage": "unavailable"})
+        self.assertNotIn("private", response.text)
+        self.assertEqual(self.client.get("/health").status_code, 200)
+        self.assertEqual(response.headers["cache-control"], "no-store")
+
+    def test_readiness_does_not_recreate_a_missing_database(self):
+        self.database.unlink()
+        self.assertEqual(self.client.get("/ready").status_code, 503)
+        self.assertFalse(self.database.exists())
+        self.assertEqual(self.client.get("/health").json(), {"status": "ok"})

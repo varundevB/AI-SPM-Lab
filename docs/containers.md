@@ -22,7 +22,8 @@ The application runs as UID/GID `10001` with a read-only root filesystem, all
 Linux capabilities dropped, and no privilege escalation. `/data` is writable;
 the image provides its initial ownership for the named volume. A host bind mount
 would need compatible permissions and is not configured by default. `/tmp` is
-ephemeral. The health check confirms HTTP availability, not security posture.
+ephemeral. The container health check uses `/ready`, which confirms HTTP and
+required inventory-table reads. It neither tests write access nor security posture.
 
 ## Start and retain data
 
