@@ -136,6 +136,10 @@ History can be filtered to a saved scan's original asset, including deleted asse
 History also has name, findings, and unknown-control filters with independent
 reset controls. Result filters combine with the related-asset scope and reset
 history pagination; an unmatched filter has its own recovery message.
+To compare observations, open a saved scan, choose **Use as comparison baseline**,
+then open another scan of the same asset and select **Compare open scan with
+baseline**. The comparison panel shows all rule transitions, evidence changes,
+and metadata differences; Clear baseline resets it. Unknown changes stay visible.
 
 The UI includes loading, empty, validation-error, and retry states.
 Inventory search and type/environment selectors apply together and reset paging

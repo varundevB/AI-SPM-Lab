@@ -16,6 +16,8 @@ const state = {
   scanEpoch: 0,
   detailEpoch: 0,
   overviewEpoch: 0,
+  baseline: null,
+  comparisonEpoch: 0,
 };
 const PAGE = 10;
 const element = (tag, text, className) => {
@@ -171,6 +173,9 @@ async function selectAsset(id) {
   const epoch = ++state.detailEpoch;
   state.selected = null;
   state.scan = null;
+  ++state.comparisonEpoch;
+  $("comparison-results").hidden = true;
+  syncComparison();
   $("selected-asset").hidden = true;
   const asset = await request("/assets/" + encodeURIComponent(id));
   if (epoch !== state.detailEpoch) return;
@@ -289,6 +294,9 @@ async function saveAsset(event) {
 }
 function renderEvidence(evaluation, name, scan = null) {
   state.scan = scan;
+  ++state.comparisonEpoch;
+  $("comparison-results").hidden = true;
+  syncComparison();
   $("evidence").hidden = false;
   $("evidence-state").hidden = true;
   $("evidence-name").textContent = name;
@@ -341,6 +349,56 @@ function renderEvidence(evaluation, name, scan = null) {
     $("check-results").append(card);
   }
 }
+function syncComparison() {
+  const baseline = state.baseline;
+  $("comparison-baseline").textContent = baseline
+    ? `Baseline: ${baseline.asset_snapshot.name} · ${baseline.id} · ${new Date(baseline.created_at).toLocaleString()}`
+    : "Open a saved scan and choose it as the baseline.";
+  $("clear-baseline").disabled = !baseline;
+  $("compare-scans").disabled = $("compare-scans").getAttribute("aria-busy") === "true" || !baseline || !state.scan || baseline.asset_id !== state.scan.asset_id;
+  $("comparison-state").textContent = baseline && state.scan && baseline.asset_id !== state.scan.asset_id
+    ? "The open scan belongs to another asset. Choose an observation of the baseline asset."
+    : "Choose two observations of the same asset. Differences describe saved declarations.";
+}
+$("pin-baseline").addEventListener("click", () => {
+  if (!state.scan) return;
+  state.baseline = state.scan;
+  ++state.comparisonEpoch;
+  $("comparison-results").hidden = true;
+  syncComparison();
+});
+$("clear-baseline").addEventListener("click", () => {
+  state.baseline = null;
+  ++state.comparisonEpoch;
+  $("comparison-results").hidden = true;
+  syncComparison();
+});
+$("compare-scans").addEventListener("click", () => {
+  if (!state.baseline || !state.scan) return;
+  const epoch = ++state.comparisonEpoch;
+  $("comparison-results").hidden = true;
+  $("comparison-state").textContent = "Comparing saved observations…";
+  const path = `/scans/${encodeURIComponent(state.scan.id)}/comparison?baseline_id=${encodeURIComponent(state.baseline.id)}`;
+  action($("compare-scans"), async () => {
+    const data = await request(path);
+    if (epoch !== state.comparisonEpoch) return;
+    $("comparison-deltas").replaceChildren(...Object.entries(data.summary_delta).map(([key, value]) => badge("unknown", `${value > 0 ? "+" : ""}${value} ${key}`)));
+    $("comparison-rules").replaceChildren();
+    for (const rule of data.rules) {
+      const card = element("article", undefined, "check");
+      card.append(element("h3", rule.rule_id), element("p", `${rule.before.status} → ${rule.after.status}`), element("pre", JSON.stringify({before: rule.before.evidence, after: rule.after.evidence}, null, 2)));
+      $("comparison-rules").append(card);
+    }
+    $("comparison-metadata").textContent = JSON.stringify(data.metadata_changes, null, 2);
+    $("comparison-state").textContent = `${data.changed_rule_count} rules changed; ${Object.keys(data.metadata_changes).length} metadata fields changed. ${data.limitations}`;
+    $("comparison-results").hidden = false;
+  }).finally(() => {
+    const resultText = $("comparison-state").textContent;
+    syncComparison();
+    if (epoch === state.comparisonEpoch && !$("comparison-results").hidden) $("comparison-state").textContent = resultText;
+  });
+});
+
 async function loadScans() {
   const epoch = ++state.scanEpoch,
     offset = state.scanOffset;

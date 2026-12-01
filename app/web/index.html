@@ -268,6 +268,7 @@
             <p id="evidence-note" class="muted"></p>
             <div id="check-counts" class="counts"></div>
             <div id="report-actions" class="actions" hidden>
+              <button id="pin-baseline" type="button" class="quiet">Use as comparison baseline</button>
               <a id="report-json" class="button quiet">Download JSON</a
               ><a id="report-markdown" class="button quiet">Download Markdown</a
               ><button id="related-history" class="quiet" type="button">
@@ -278,6 +279,13 @@
           </div>
         </section>
       </div>
+      <section id="comparison-panel" class="panel history-panel" aria-labelledby="comparison-title">
+        <h2 id="comparison-title">Compare saved observations</h2>
+        <p id="comparison-baseline" class="muted">Open a saved scan and choose it as the baseline.</p>
+        <div class="actions"><button id="compare-scans" type="button" disabled>Compare open scan with baseline</button><button id="clear-baseline" type="button" class="quiet" disabled>Clear baseline</button></div>
+        <p id="comparison-state" role="status">Choose two observations of the same asset.</p>
+        <div id="comparison-results" hidden><div id="comparison-deltas" class="counts"></div><div id="comparison-rules" class="checks"></div><h3>Snapshot metadata changes</h3><pre id="comparison-metadata"></pre></div>
+      </section>
       <section id="history" class="panel history-panel">
         <div class="panel-heading">
           <div>

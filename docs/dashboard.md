@@ -40,3 +40,9 @@ The synthetic lab always identifies its simulator-only scope and reports attack
 violations separately from benign utility. It does not imply that an inventoried
 model has been evaluated. This is still an unauthenticated local development
 application, intended to bind to loopback.
+
+The comparison panel pins an explicitly opened saved observation as a baseline.
+Opening another scan of the same asset enables comparison; another asset disables
+it with an explanation. Results show every rule's before/after status and
+evidence, separate count deltas, and snapshot metadata changes. Clearing the
+baseline or changing the open evidence invalidates in-flight comparison results.

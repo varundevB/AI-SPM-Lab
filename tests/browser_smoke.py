@@ -155,6 +155,27 @@ class DashboardBrowserTests(unittest.TestCase):
         expect(page.locator("#fixture-counts")).to_contain_text("vulnerable")
         expect(page.locator("#fixture-counts")).to_contain_text("guarded")
 
+    def test_comparison_pins_a_baseline_and_displays_unknown_transitions(self):
+        asset = self.json_request("POST", "/assets", data={"name": "Compare agent", "asset_type": "agent", "owner": "Demo team"})
+        self.json_request("POST", f"/assets/{asset['id']}/scans")
+        self.json_request("PUT", f"/assets/{asset['id']}", data={"name": "Configured agent", "asset_type": "agent", "owner": "Demo team", "endpoint_url": "https://example.invalid", "security": {"authentication_enabled": True, "internet_exposed": False, "permissions": []}})
+        self.json_request("POST", f"/assets/{asset['id']}/scans")
+        page = self.page
+        page.goto(self.url)
+        expect(page.locator("#scan-rows tr")).to_have_count(2)
+        page.locator("#scan-rows button").nth(1).click()
+        page.locator("#pin-baseline").click()
+        expect(page.locator("#comparison-baseline")).to_contain_text("Compare agent")
+        page.locator("#scan-rows button").first.click()
+        page.locator("#compare-scans").click()
+        expect(page.locator("#comparison-state")).to_contain_text("4 rules changed")
+        expect(page.locator("#comparison-deltas")).to_contain_text("-4 unknown")
+        expect(page.locator("#comparison-rules .check")).to_have_count(4)
+        expect(page.locator("#comparison-metadata")).to_contain_text("Configured agent")
+        page.locator("#clear-baseline").click()
+        expect(page.locator("#comparison-results")).to_be_hidden()
+        expect(page.locator("#compare-scans")).to_be_disabled()
+
     def test_overview_exposes_unscanned_assets_and_does_not_follow_list_filters(self):
         asset = self.json_request("POST", "/assets", data={"name": "Observed", "asset_type": "agent", "owner": "Demo team"})
         self.json_request("POST", f"/assets/{asset['id']}/scans")
