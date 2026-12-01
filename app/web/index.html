@@ -283,6 +283,14 @@
             </button>
           </div>
         </div>
+        <form id="scan-filters" class="editor" aria-label="Filter saved observations">
+          <div class="form-grid">
+            <label class="wide">Saved asset name<input id="scan-query" type="search" maxlength="120" /></label>
+            <label>Findings<select id="scan-findings"><option value="">Any finding count</option><option value="true">With findings</option><option value="false">Without findings</option></select></label>
+            <label>Unknown controls<select id="scan-unknowns"><option value="">Any unknown count</option><option value="true">With unknowns</option><option value="false">Without unknowns</option></select></label>
+          </div>
+          <div class="actions"><button type="submit">Filter history</button><button type="button" class="quiet" id="reset-scan-filters">Clear result filters</button></div>
+        </form>
         <p id="history-scope" class="muted">
           All assets, including deleted inventory records.
         </p>

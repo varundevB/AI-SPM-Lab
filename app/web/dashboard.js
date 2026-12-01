@@ -10,6 +10,7 @@ const state = {
   scan: null,
   filter: null,
   inventoryFilters: {},
+  scanFilters: {},
   busy: false,
   assetEpoch: 0,
   scanEpoch: 0,
@@ -327,12 +328,11 @@ async function loadScans() {
     ? "History for " + state.filter.name
     : "All assets, including deleted inventory records.";
   $("clear-history-filter").hidden = !state.filter;
-  const filter = state.filter
-    ? "&asset_id=" + encodeURIComponent(state.filter.id)
-    : "";
+  const query = new URLSearchParams({limit: PAGE + 1, offset, ...state.scanFilters});
+  if (state.filter) query.set("asset_id", state.filter.id);
   try {
     const rows = await request(
-      `/scans?limit=${PAGE + 1}&offset=${offset}${filter}`,
+      "/scans?" + query,
     );
     if (epoch !== state.scanEpoch) return;
     const visible = rows.slice(0, PAGE);
@@ -374,7 +374,9 @@ async function loadScans() {
     }
     $("scan-state").textContent = visible.length
       ? "Saved observations retain the declarations captured at that time."
-      : "No saved scans here yet. Select an asset and save a scan.";
+      : Object.keys(state.scanFilters).length || state.filter
+        ? "No saved observations match these filters. Clear filters or choose another name."
+        : "No saved scans here yet. Select an asset and save a scan.";
     pageControls("scans", offset, visible.length, rows.length > PAGE);
     if ($("notice").dataset.source === "scans") $("notice").hidden = true;
   } catch (error) {
@@ -387,6 +389,22 @@ async function loadScans() {
   }
 }
 $("asset-form").addEventListener("submit", saveAsset);
+$("scan-filters").addEventListener("submit", (event) => {
+  event.preventDefault();
+  state.scanFilters = {};
+  for (const [key, id] of [["q", "scan-query"], ["has_findings", "scan-findings"], ["has_unknowns", "scan-unknowns"]]) {
+    const value = $(id).value.trim();
+    if (value) state.scanFilters[key] = value;
+  }
+  state.scanOffset = 0;
+  loadScans();
+});
+$("reset-scan-filters").addEventListener("click", () => {
+  $("scan-filters").reset();
+  state.scanFilters = {};
+  state.scanOffset = 0;
+  loadScans();
+});
 $("inventory-filters").addEventListener("submit", (event) => {
   event.preventDefault();
   state.inventoryFilters = {};

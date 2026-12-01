@@ -128,6 +128,9 @@ known empty list. Editing shows all supported metadata; deleting inventory asks
 for confirmation and retains saved scans. Lists show ten records per page with
 Previous/Next controls; page counts describe displayed records, not global totals.
 History can be filtered to a saved scan's original asset, including deleted assets.
+History also has name, findings, and unknown-control filters with independent
+reset controls. Result filters combine with the related-asset scope and reset
+history pagination; an unmatched filter has its own recovery message.
 
 The UI includes loading, empty, validation-error, and retry states.
 Inventory search and type/environment selectors apply together and reset paging

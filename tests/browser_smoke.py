@@ -155,6 +155,24 @@ class DashboardBrowserTests(unittest.TestCase):
         expect(page.locator("#fixture-counts")).to_contain_text("vulnerable")
         expect(page.locator("#fixture-counts")).to_contain_text("guarded")
 
+    def test_history_result_filters_are_independent_and_clearable(self):
+        unknown = self.json_request("POST", "/assets", data={"name": "Unknown agent", "asset_type": "agent", "owner": "Demo team"})
+        self.json_request("POST", f"/assets/{unknown['id']}/scans")
+        exposed = self.json_request("POST", "/assets", data={"name": "Exposed agent", "asset_type": "agent", "owner": "Demo team", "security": {"authentication_enabled": False}})
+        self.json_request("POST", f"/assets/{exposed['id']}/scans")
+        page = self.page
+        page.goto(self.url)
+        expect(page.locator("#scan-rows tr")).to_have_count(2)
+        page.locator("#scan-findings").select_option("true")
+        page.locator('#scan-filters button[type="submit"]').click()
+        expect(page.locator("#scan-rows tr")).to_have_count(1)
+        expect(page.locator("#scan-rows")).to_contain_text("Exposed agent")
+        page.locator("#scan-query").fill("missing")
+        page.locator('#scan-filters button[type="submit"]').click()
+        expect(page.locator("#scan-state")).to_contain_text("No saved observations match")
+        page.locator("#reset-scan-filters").click()
+        expect(page.locator("#scan-rows tr")).to_have_count(2)
+
     def test_inventory_filters_reset_pagination_and_explain_empty_results(self):
         for index in range(12):
             self.json_request("POST", "/assets", data={"name": f"Synthetic {index}", "asset_type": "agent", "owner": "Demo team"})
