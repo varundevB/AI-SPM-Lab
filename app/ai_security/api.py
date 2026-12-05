@@ -1,0 +1,148 @@
+"""AI application assessment routes for the local inventory workspace."""
+
+from typing import Annotated
+from uuid import UUID
+
+from fastapi import APIRouter, HTTPException, Query, Request, Response
+from starlette.concurrency import run_in_threadpool
+
+from app.ai_security.contracts import (
+    AssessmentRequest, Module, Profile, RuntimeEvent, Status, TestResult,
+)
+from app.ai_security.orchestrator import assess
+from app.ai_security.registry import DEFAULT_REGISTRY
+from app.ai_security.scoring import PostureScore, score
+from app.ai_security.simulator import FixtureAdapter, demo_asset
+from app.ai_security.storage import Assessment, AssessmentSummary
+from app.models import Asset
+
+router = APIRouter(prefix="/ai-security", tags=["AI application security"])
+
+
+def saved(request: Request, assessment_id: UUID) -> Assessment:
+    record = request.app.state.inventory.get_assessment(assessment_id)
+    if record is None:
+        raise HTTPException(404, "Assessment not found")
+    return record
+
+
+async def run(asset: Asset, profile: Profile) -> Assessment:
+    evidence = await assess(asset, FixtureAdapter(profile), profile)
+    return Assessment(evidence=evidence, score=score(evidence.modules, evidence.results))
+
+
+def comparison(baseline: Assessment, target: Assessment) -> dict:
+    before, after = baseline.evidence, target.evidence
+    if (
+        before.asset_id != after.asset_id
+        or before.basis != after.basis
+        or before.adapter_version != after.adapter_version
+        or before.classification != after.classification
+        or before.modules != after.modules
+        or baseline.score.version != target.score.version
+        or tuple(m.measurement_version for m in baseline.score.modules)
+        != tuple(m.measurement_version for m in target.score.modules)
+        or tuple((t.test_id, t.status == Status.NOT_APPLICABLE, t.exposure) for t in before.results)
+        != tuple((t.test_id, t.status == Status.NOT_APPLICABLE, t.exposure) for t in after.results)
+    ):
+        raise HTTPException(409, "Assessments must use the same asset, basis, test plan and scoring configuration")
+    valid = {Status.PASS, Status.FAIL}
+    matched_coverage = all(
+        (first.status in valid) == (second.status in valid)
+        for first, second in zip(before.results, after.results)
+    )
+    risk_delta = None
+    if matched_coverage and baseline.score.risk is not None and target.score.risk is not None:
+        risk_delta = round(target.score.risk - baseline.score.risk, 2)
+    return {
+        "baseline_id": before.id,
+        "target_id": after.id,
+        "risk_delta": risk_delta,
+        "matched_coverage": matched_coverage,
+        "changes": [
+            {
+                "test_id": first.test_id,
+                "test_name": first.test_name,
+                "before": first.status,
+                "after": second.status,
+                "remediation_status": (
+                    "VERIFIED_ON_RETEST" if first.status == Status.FAIL and second.status == Status.PASS
+                    else "OPEN" if second.status == Status.FAIL else "UNVERIFIED"
+                ),
+            }
+            for first, second in zip(before.results, after.results) if first.status != second.status
+        ],
+    }
+
+
+@router.get("/modules", response_model=list[Module])
+def modules() -> list[Module]:
+    return [module for module, _ in DEFAULT_REGISTRY.values()]
+
+
+@router.post("/assets/{asset_id}/assessments", status_code=201, response_model=Assessment)
+async def start(asset_id: UUID, payload: AssessmentRequest, request: Request, response: Response) -> Assessment:
+    inventory = request.app.state.inventory
+    asset = await run_in_threadpool(inventory.get, asset_id)
+    if asset is None:
+        raise HTTPException(404, "Asset not found")
+    if (
+        asset.ai_security.scope != "synthetic_local"
+        or asset.ai_security.deployment != "local"
+        or asset.environment != "development"
+    ):
+        raise HTTPException(403, "Assessment requires local development scope for synthetic fixtures")
+    result = await run(asset, payload.profile)
+    await run_in_threadpool(inventory.save_assessments, result)
+    response.headers["Location"] = f"/ai-security/assessments/{result.evidence.id}"
+    return result
+
+
+@router.post("/demo", status_code=201)
+async def demo(request: Request) -> dict:
+    asset = demo_asset()
+    baseline = await run(asset, Profile.BASELINE)
+    protected = await run(asset, Profile.PROTECTED)
+    changes = comparison(baseline, protected)
+    await run_in_threadpool(
+        request.app.state.inventory.save_assessments, baseline, protected, demo_asset=asset,
+    )
+    return {"baseline": baseline, "protected": protected, "comparison": changes}
+
+
+@router.get("/assessments", response_model=list[AssessmentSummary])
+def history(
+    request: Request,
+    asset_id: UUID | None = None,
+    limit: Annotated[int, Query(ge=1, le=100)] = 20,
+    offset: Annotated[int, Query(ge=0)] = 0,
+) -> list[AssessmentSummary]:
+    return request.app.state.inventory.list_assessments(asset_id, limit, offset)
+
+
+@router.get("/assessments/{assessment_id}", response_model=Assessment)
+def detail(assessment_id: UUID, request: Request) -> Assessment:
+    return saved(request, assessment_id)
+
+
+@router.get("/assessments/{assessment_id}/score", response_model=PostureScore)
+def posture(assessment_id: UUID, request: Request) -> PostureScore:
+    return saved(request, assessment_id).score
+
+
+@router.get("/assessments/{assessment_id}/tests/{test_id}", response_model=TestResult)
+def test_detail(assessment_id: UUID, test_id: str, request: Request) -> TestResult:
+    for result in saved(request, assessment_id).evidence.results:
+        if result.test_id == test_id:
+            return result
+    raise HTTPException(404, "Security test result not found")
+
+
+@router.get("/assessments/{assessment_id}/events", response_model=list[RuntimeEvent])
+def events(assessment_id: UUID, request: Request) -> tuple[RuntimeEvent, ...]:
+    return saved(request, assessment_id).evidence.events
+
+
+@router.get("/assessments/{assessment_id}/comparison")
+def compare(assessment_id: UUID, baseline_id: UUID, request: Request) -> dict:
+    return comparison(saved(request, baseline_id), saved(request, assessment_id))

@@ -59,6 +59,18 @@ than overwritten; choose another `--output-dir` for a fresh run. Demo generation
 ignores `AI_SPM_DB_PATH` and always creates its own store. See the [demo flow and
 output contract](docs/demo.md), including incomplete-run handling.
 
+## AI application security
+
+Open **AI Security** in the dashboard and select **Run e-commerce demo**.
+The fictional assistant runs the same policy, leakage and tool checks before
+and after protection. Both results are saved and labelled **SIMULATED**.
+Expand a vulnerability group for check evidence and remediation. The
+comparison and scores come from the saved outcomes. The assessment shows
+coverage explicitly, including groups planned for later phases.
+
+For API routes, local scope requirements, the risk formula and the coverage
+matrix, see [AI application security architecture](docs/ai-security-architecture.md).
+
 ## Container quick start
 
 With Docker Engine/Desktop running and Docker Compose installed:

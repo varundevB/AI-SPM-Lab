@@ -8,6 +8,7 @@ from contextlib import closing, contextmanager
 from pathlib import Path
 from uuid import UUID
 
+from app.ai_security import storage as assessment_storage
 from app.models import Asset, AssetCreate
 from app.scans import Scan, ScanSummary, build_scan
 
@@ -47,6 +48,8 @@ class InventoryStore:
                 "ON scans (asset_id, created_at DESC, id DESC)"
             )
 
+            assessment_storage.initialize(connection)
+
     def create(self, payload: AssetCreate) -> Asset:
         asset = Asset(**payload.model_dump())
         with self._connection() as connection:
@@ -61,6 +64,23 @@ class InventoryStore:
         with closing(sqlite3.connect(self.path.as_uri() + "?mode=ro", uri=True, timeout=1.0)) as connection:
             connection.execute("SELECT id, created_at, record FROM assets LIMIT 1").fetchone()
             connection.execute("SELECT id, asset_id, created_at, record FROM scans LIMIT 1").fetchone()
+            connection.execute("SELECT id, asset_id, created_at, record FROM ai_assessments LIMIT 1").fetchone()
+
+    def save_assessments(
+        self, *assessments: assessment_storage.Assessment, demo_asset: Asset | None = None,
+    ) -> None:
+        with self._connection() as connection:
+            assessment_storage.insert(connection, assessments, demo_asset)
+
+    def get_assessment(self, assessment_id: UUID) -> assessment_storage.Assessment | None:
+        with self._connection() as connection:
+            return assessment_storage.read(connection, assessment_id)
+
+    def list_assessments(
+        self, asset_id: UUID | None, limit: int, offset: int,
+    ) -> list[assessment_storage.AssessmentSummary]:
+        with self._connection() as connection:
+            return assessment_storage.history(connection, asset_id, limit, offset)
 
     @staticmethod
     def asset_filter(q=None, asset_type=None, environment=None) -> tuple[str, tuple]:

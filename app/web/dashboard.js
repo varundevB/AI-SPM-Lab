@@ -180,6 +180,11 @@ async function selectAsset(id) {
   const asset = await request("/assets/" + encodeURIComponent(id));
   if (epoch !== state.detailEpoch) return;
   state.selected = asset;
+  $("assess-selected").hidden = !(
+    asset.ai_security?.scope === "synthetic_local" &&
+    asset.ai_security?.deployment === "local" &&
+    asset.environment === "development"
+  );
   $("selected-name").textContent = asset.name;
   $("selected-id").textContent = asset.id;
   $("selected-asset").hidden = false;
@@ -217,6 +222,14 @@ function editAsset() {
     ["asset-model", "model_name"],
   ])
     $(id).value = asset[key] ?? "";
+  const classification = asset.ai_security || {};
+  $("ai-system-type").value = classification.system_type ?? "";
+  $("ai-deployment").value = classification.deployment ?? "";
+  $("ai-scope").value = classification.scope ?? "inventory_only";
+  for (const [key] of aiFeatures) $("ai-" + key).value = showFlag(classification[key]);
+  document.querySelectorAll("input[name=ai-mode]").forEach((input) => {
+    input.checked = (classification.modes || []).includes(input.value);
+  });
   $("asset-tags").value = asset.tags.join(", ");
   $("asset-auth").value = showFlag(asset.security.authentication_enabled);
   $("asset-exposure").value = showFlag(asset.security.internet_exposed);
@@ -255,6 +268,13 @@ async function saveAsset(event) {
     provider: $("asset-provider").value || null,
     model_name: $("asset-model").value || null,
     tags,
+    ai_security: {
+      system_type: $("ai-system-type").value || null,
+      deployment: $("ai-deployment").value || null,
+      scope: $("ai-scope").value,
+      modes: [...document.querySelectorAll("input[name=ai-mode]:checked")].map((input) => input.value),
+      ...Object.fromEntries(aiFeatures.map(([key]) => [key, nullableFlag("ai-" + key)])),
+    },
     security: {
       authentication_enabled: nullableFlag("asset-auth"),
       internet_exposed: nullableFlag("asset-exposure"),
@@ -646,3 +666,206 @@ syncForm();
 loadOverview();
 loadAssets();
 loadScans();
+
+const aiFeatures = [
+  ["rag_enabled", "Retrieval (RAG)"],
+  ["tools_enabled", "Tools or agents"],
+  ["sensitive_data", "Sensitive information"],
+  ["model_artifacts", "Model artifacts available"],
+  ["source_available", "Source available"],
+  ["training_data", "Training data available"],
+];
+for (const [key, title] of aiFeatures) {
+  const label = element("label", title);
+  const control = element("select");
+  control.id = "ai-" + key;
+  for (const [value, name] of [["unknown", "Unknown"], ["true", "Yes"], ["false", "No"]]) {
+    const option = element("option", name);
+    option.value = value;
+    control.append(option);
+  }
+  label.append(control);
+  $("ai-feature-fields").append(label);
+}
+
+const aiPath = "/ai-security/assessments";
+const aiRisk = (value) => value === null ? "Unavailable" : `${value} / 100`;
+const aiCoverage = (value) => value === null ? "Unavailable" : `${(value * 100).toFixed(1)}%`;
+const aiLabel = (value) => value.replaceAll("_", " ");
+const aiState = { epoch: 0, historyEpoch: 0, busy: false, records: [] };
+
+function setAiOptions(id, records, selected) {
+  const control = $(id);
+  const prompt = id === "ai-history" ? "Choose an assessment" : "Choose a baseline";
+  control.replaceChildren(new Option(prompt, ""));
+  for (const record of records) {
+    const timestamp = new Date(record.created_at).toLocaleString();
+    control.add(new Option(`${record.asset_name} · ${record.profile} · ${record.basis} · ${timestamp}`, record.id));
+  }
+  control.value = records.some((record) => record.id === selected) ? selected : "";
+}
+
+function syncAiBaseline(selected = $("ai-baseline").value) {
+  const target = aiState.records.find((row) => row.id === $("ai-history").value);
+  setAiOptions("ai-baseline", aiState.records.filter((row) =>
+    target && row.id !== target.id && row.asset_id === target.asset_id && row.basis === target.basis
+  ), selected);
+  $("ai-compare").disabled = aiState.busy || !$("ai-baseline").value;
+}
+
+async function loadAiHistory(selected = $("ai-history").value, baseline = $("ai-baseline").value) {
+  const epoch = ++aiState.historyEpoch;
+  const records = await request(aiPath + "?limit=100");
+  if (epoch !== aiState.historyEpoch) return;
+  aiState.records = records;
+  setAiOptions("ai-history", records, selected);
+  syncAiBaseline(baseline);
+  $("ai-state").textContent = records.length
+    ? `${records.length} recent saved assessments.`
+    : "No application assessments saved.";
+}
+
+function renderAiAssessment({ evidence, score }) {
+  const output = $("ai-results");
+  const metrics = element("div", undefined, "overview-grid");
+  for (const [label, value] of [
+    ["Application risk", aiRisk(score.risk)],
+    ["Application posture", aiRisk(score.posture)],
+    ["Weighted assessment coverage", aiCoverage(score.coverage)],
+    ["Confirmed critical findings", score.confirmed_critical],
+    ["Assessed vulnerability groups", `${score.assessed_modules} / ${score.applicable_modules}`],
+  ]) {
+    const metric = element("div");
+    metric.append(element("strong", value), element("span", label));
+    metrics.append(metric);
+  }
+  const header = element("p",
+    `${aiLabel(evidence.basis)} · ${evidence.profile} · ${aiLabel(score.status)} · Score v${score.version}${score.severity ? " · " + score.severity : ""}`,
+    "muted",
+  );
+  output.replaceChildren(element("h3", evidence.asset_name), header, metrics,
+    element("p", "Higher risk is worse. Higher posture reflects stronger observed controls.", "hint"),
+    element("h4", "Application security checks"));
+
+  for (const module of score.modules) {
+    if (module.module_id === "V07") output.append(element("h4", "Model security checks"));
+    const descriptor = evidence.modules.find(({ id }) => id === module.module_id);
+    const details = element("details", undefined, "permission-box");
+    const risk = module.planned === 0 ? "Not applicable" : module.risk === null
+      ? "Not assessed" : `Risk ${aiRisk(module.risk)} · ${module.severity}`;
+    details.append(element("summary", `${module.module_id} · ${descriptor.name} · ${risk}`));
+    details.append(element("p",
+      `${module.executed} / ${module.planned} executed · ${module.passed} passed · ${module.failed} failed · ${module.errors} errors · ${module.unassessed} unassessed`,
+      "muted"));
+    const results = element("ul");
+    for (const result of evidence.results.filter((item) => item.module_id === module.module_id)) {
+      const row = element("li");
+      row.append(
+        element("strong", `${result.test_id} · ${result.test_name} · ${aiLabel(result.status)}`),
+        element("p", `${aiLabel(result.assessment_mode)} · v${result.test_version} · ${result.evidence.summary}`),
+      );
+      if (result.confirmed_critical) row.append(badge("fail", "Confirmed critical"));
+      if (result.status === "FAIL") row.append(element("p", result.remediation));
+      results.append(row);
+    }
+    details.append(results);
+    output.append(details);
+  }
+  const runtime = element("details", undefined, "permission-box");
+  runtime.append(element("summary", `Runtime protection · ${evidence.events.length} recorded decisions`));
+  const events = element("ul");
+  for (const record of evidence.events) {
+    events.append(element("li", `${record.test_id ?? ""} · ${record.gateway} · ${aiLabel(record.decision)} · ${aiLabel(record.rule)}`));
+  }
+  runtime.append(events);
+  output.append(runtime);
+  output.hidden = false;
+}
+
+function renderAiComparison(comparison, baseline, target) {
+  const output = $("ai-comparison");
+  const changes = element("ul");
+  for (const change of comparison.changes) {
+    changes.append(element("li", `${change.test_name} · ${aiLabel(change.before)} → ${aiLabel(change.after)}`));
+  }
+  output.replaceChildren(
+    element("h3", "Assessment comparison"),
+    element("p", `${baseline.evidence.profile} risk ${aiRisk(baseline.score.risk)} → ${target.evidence.profile} risk ${aiRisk(target.score.risk)}`),
+    element("p", comparison.matched_coverage
+      ? `${comparison.changes.length} checks changed across the same measured conditions.`
+      : "Executed checks differ. The risk delta is unavailable.", "muted"),
+    changes,
+  );
+  output.hidden = false;
+}
+
+async function aiAction(work) {
+  if (aiState.busy) return;
+  aiState.busy = true;
+  for (const id of ["ai-demo", "assess-selected", "ai-compare", "ai-refresh", "ai-history", "ai-baseline"])
+    $(id).disabled = true;
+  try {
+    await work();
+  } catch (error) {
+    $("ai-state").textContent = error.message;
+  } finally {
+    aiState.busy = false;
+    for (const id of ["ai-demo", "assess-selected", "ai-refresh", "ai-history", "ai-baseline"])
+      $(id).disabled = false;
+    syncAiBaseline();
+  }
+}
+
+$("ai-demo").addEventListener("click", () => aiAction(async () => {
+  ++aiState.epoch;
+  $("ai-state").textContent = "Running both profiles against identical local fixtures…";
+  const { baseline, protected: protectedRun, comparison } = await request("/ai-security/demo", { method: "POST" });
+  await loadAiHistory(protectedRun.evidence.id, baseline.evidence.id);
+  renderAiAssessment(protectedRun);
+  renderAiComparison(comparison, baseline, protectedRun);
+  loadAssets();
+  loadOverview();
+}));
+
+$("assess-selected").addEventListener("click", () => aiAction(async () => {
+  ++aiState.epoch;
+  const result = await request(
+    "/ai-security/assets/" + encodeURIComponent(state.selected.id) + "/assessments",
+    jsonOptions("POST", { profile: "protected" }),
+  );
+  await loadAiHistory(result.evidence.id);
+  renderAiAssessment(result);
+  $("ai-comparison").hidden = true;
+  $("ai-security").scrollIntoView();
+}));
+
+$("ai-history").addEventListener("change", async () => {
+  const epoch = ++aiState.epoch;
+  $("ai-results").hidden = true;
+  $("ai-comparison").hidden = true;
+  const id = $("ai-history").value;
+  syncAiBaseline("");
+  if (!id) return;
+  try {
+    const result = await request(aiPath + "/" + encodeURIComponent(id));
+    if (epoch === aiState.epoch) renderAiAssessment(result);
+  } catch (error) {
+    if (epoch === aiState.epoch) $("ai-state").textContent = error.message;
+  }
+});
+$("ai-baseline").addEventListener("change", () => {
+  $("ai-comparison").hidden = true;
+  syncAiBaseline();
+});
+$("ai-compare").addEventListener("click", () => aiAction(async () => {
+  const baselineId = encodeURIComponent($("ai-baseline").value);
+  const url = aiPath + "/" + encodeURIComponent($("ai-history").value);
+  const [comparison, before, after] = await Promise.all([
+    request(url + "/comparison?baseline_id=" + baselineId),
+    request(aiPath + "/" + baselineId), request(url),
+  ]);
+  renderAiAssessment(after);
+  renderAiComparison(comparison, before, after);
+}));
+$("ai-refresh").addEventListener("click", () => aiAction(() => loadAiHistory()));
+loadAiHistory().catch((error) => { $("ai-state").textContent = error.message; });

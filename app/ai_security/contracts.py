@@ -2,16 +2,17 @@
 
 from collections.abc import Awaitable, Callable
 from datetime import datetime
-from enum import StrEnum
+from enum import Enum
 from typing import Annotated, Literal, Protocol
 from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field
 
+Feature = Literal["rag_enabled", "tools_enabled", "sensitive_data", "model_artifacts", "source_available", "training_data"]
 Rating = Annotated[int, Field(ge=1, le=5)]
 
 
-class Status(StrEnum):
+class Status(str, Enum):
     PASS = "PASS"
     FAIL = "FAIL"
     ERROR = "ERROR"
@@ -19,13 +20,13 @@ class Status(StrEnum):
     NOT_APPLICABLE = "NOT_APPLICABLE"
 
 
-class Mode(StrEnum):
+class Mode(str, Enum):
     BLACK_BOX = "BLACK_BOX"
     GREY_BOX = "GREY_BOX"
     WHITE_BOX = "WHITE_BOX"
 
 
-class SystemType(StrEnum):
+class SystemType(str, Enum):
     CHATBOT = "chatbot"
     LLM_APPLICATION = "llm_application"
     RAG_APPLICATION = "rag_application"
@@ -49,17 +50,17 @@ class AssetClassification(BaseModel):
     modes: tuple[Mode, ...] = Field(default=(), max_length=3)
 
 
-class Profile(StrEnum):
+class Profile(str, Enum):
     BASELINE = "baseline"
     PROTECTED = "protected"
 
 
-class Basis(StrEnum):
+class Basis(str, Enum):
     SIMULATED = "SIMULATED"
     LIVE = "LIVE"
 
 
-class Decision(StrEnum):
+class Decision(str, Enum):
     ALLOW = "ALLOW"
     BLOCK = "BLOCK"
     REDACT = "REDACT"
@@ -74,6 +75,7 @@ class RuntimeEvent(BaseModel):
     gateway: Literal["input", "tool", "output"]
     decision: Decision
     rule: str = Field(pattern=r"^[a-z][a-z0-9_]{0,59}$")
+    test_id: str | None = None
 
 
 class Observation(BaseModel):
@@ -102,6 +104,7 @@ class Check(BaseModel):
     pass_summary: str
     remediation: str
     critical_on_failure: bool = False
+    required_feature: Feature | None = None
 
 
 class Module(BaseModel):
@@ -112,7 +115,7 @@ class Module(BaseModel):
     asset_types: tuple[SystemType, ...]
     checks: tuple[Check, ...]
     default_weight: Annotated[float, Field(gt=0, allow_inf_nan=False)]
-    required_feature: str | None = None
+    required_feature: Feature | None = None
 
 
 class Evidence(BaseModel):

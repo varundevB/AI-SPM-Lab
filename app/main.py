@@ -13,6 +13,7 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 
+from app.ai_security.api import router as ai_security_router
 from app.checks import AssetChecks, evaluate_asset
 from app.evaluations import FixtureRequest, evaluate_fixtures
 from app.inventory import InventoryStore
@@ -247,6 +248,8 @@ def create_app(database_path: str | Path | None = None) -> FastAPI:
                 "X-Content-Type-Options": "nosniff", "Cache-Control": "no-store",
             },
         )
+
+    application.include_router(ai_security_router)
 
     web_directory = Path(__file__).with_name("web")
     application.mount("/static", StaticFiles(directory=web_directory), name="static")

@@ -82,6 +82,24 @@ class DashboardBrowserTests(unittest.TestCase):
         self.assertTrue(response.ok, f"{method} {path}: {response.status} {response.text()}")
         return response.json()
 
+    def test_ai_security_demo_history_and_details(self):
+        page = self.page
+        page.goto(self.url)
+        page.locator("#ai-demo").click()
+        assessment = page.locator("#ai-results")
+        expect(assessment).to_contain_text("SIMULATED")
+        expect(assessment).to_contain_text("PROVISIONAL")
+        expect(page.locator("#ai-comparison")).to_contain_text("baseline risk")
+        expect(assessment).to_contain_text("V08")
+        assessment.get_by_text("V03 · Unauthorised actions", exact=False).click()
+        expect(assessment.get_by_text("The refund required approval", exact=False)).to_be_visible()
+        baseline = page.locator("#ai-baseline").input_value()
+        page.reload()
+        expect(page.locator("#ai-state")).to_contain_text("2 recent saved assessments")
+        page.locator("#ai-history").select_option(baseline)
+        expect(assessment).to_contain_text("SIMULATED · baseline")
+        expect(assessment).to_contain_text("Confirmed critical findings")
+
     def test_inventory_checks_saved_findings_downloads_and_retained_history(self):
         page = self.page
         page.goto(self.url)

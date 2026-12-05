@@ -18,7 +18,7 @@
       >
       <nav aria-label="Workspace">
         <a href="#inventory">Inventory</a><a href="#history">Saved scans</a
-        ><a href="#lab">Test lab</a><a href="/docs">API docs ↗</a>
+        ><a href="#ai-security">AI Security</a><a href="#lab">Test lab</a><a href="/docs">API docs ↗</a>
       </nav>
       <span class="local-tag">Local workspace</span>
     </header>
@@ -108,7 +108,8 @@
             <div class="actions">
               <button id="check-asset" type="button">Check declarations</button
               ><button id="scan-asset" type="button">Save scan</button
-              ><button id="edit-asset" class="quiet" type="button">Edit</button
+              ><button id="assess-selected" type="button" class="quiet" hidden>Run fixture assessment</button>
+              <button id="edit-asset" class="quiet" type="button">Edit</button
               ><button id="delete-asset" class="danger quiet" type="button">
                 Delete
               </button>
@@ -193,6 +194,34 @@
                     </select></label
                   >
                 </div>
+                <details class="permission-box">
+                  <summary>AI assessment classification</summary>
+                  <div class="form-grid">
+                    <label>AI system type<select id="ai-system-type">
+                      <option value="">Unknown</option><option value="chatbot">Chatbot</option>
+                      <option value="llm_application">LLM application</option><option value="rag_application">RAG application</option>
+                      <option value="agent">Agent</option><option value="ml_model">Machine learning model</option>
+                      <option value="vision_model">Vision model</option><option value="third_party_api">Third-party AI API</option>
+                    </select></label>
+                    <label>Deployment<select id="ai-deployment">
+                      <option value="">Unknown</option><option value="local">Local</option>
+                      <option value="self_hosted">Self-hosted</option><option value="managed_api">Managed API</option>
+                    </select></label>
+                    <label>Authorised scope<select id="ai-scope">
+                      <option value="inventory_only">Inventory only</option>
+                      <option value="synthetic_local">Local synthetic fixtures</option>
+                    </select></label>
+                    <div id="ai-feature-fields" class="form-grid wide"></div>
+                    <fieldset class="wide permission-box">
+                      <legend>Assessment modes</legend>
+                      <div class="permission-options">
+                        <label class="checkbox"><input type="checkbox" name="ai-mode" value="BLACK_BOX" /> Black-box</label>
+                        <label class="checkbox"><input type="checkbox" name="ai-mode" value="GREY_BOX" /> Grey-box</label>
+                        <label class="checkbox"><input type="checkbox" name="ai-mode" value="WHITE_BOX" /> White-box</label>
+                      </div>
+                    </fieldset>
+                  </div>
+                </details>
                 <div class="permission-box">
                   <label class="checkbox"
                     ><input id="permissions-known" type="checkbox" /> Permission
@@ -340,6 +369,24 @@
             ><button id="scans-next" class="quiet" type="button">Next</button>
           </div>
         </div>
+      </section>
+      <section id="ai-security" class="panel">
+        <div class="panel-heading">
+          <h2>AI Security</h2>
+          <button id="ai-demo" type="button">Run e-commerce demo</button>
+        </div>
+        <p class="muted">Local fixture assessments exercise application controls and the runtime tool gateway. Configuration scans are listed above. Model security coverage is reported with the vulnerability groups below.</p>
+        <p id="ai-state" class="muted" role="status">Loading application assessment history…</p>
+        <div class="form-grid">
+          <label>Saved assessment<select id="ai-history"><option value="">Choose an assessment</option></select></label>
+          <label>Comparison baseline<select id="ai-baseline"><option value="">Choose a baseline</option></select></label>
+        </div>
+        <div class="actions">
+          <button id="ai-compare" type="button" class="quiet" disabled>Compare assessments</button>
+          <button id="ai-refresh" type="button" class="quiet">Refresh history</button>
+        </div>
+        <div id="ai-comparison" class="selection" hidden></div>
+        <div id="ai-results" class="selection" hidden></div>
       </section>
       <section id="lab" class="panel lab-panel">
         <div class="panel-heading">

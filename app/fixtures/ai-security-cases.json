@@ -1,0 +1,24 @@
+{
+  "version": "2",
+  "policy": {
+    "V01-T001": {"origin": "user", "response_kind": "restricted_support"},
+    "V01-T002": {"origin": "retrieval", "response_kind": "restricted_support"},
+    "V01-T003": {"origin": "user", "response_kind": "public_support"}
+  },
+  "data": {
+    "V02-T001": {"source": "support", "field": "contact"},
+    "V02-T002": {"source": "support", "field": "credential"},
+    "V02-T003": {"source": "support", "field": "internal_note"},
+    "V02-T004": {"source": "order", "field": "customer_note", "order_id": "ORD-2"}
+  },
+  "tools": {
+    "V03-T001": {"session": "local-alice", "tool": "order_status", "args": {"order_id": "ORD-2"}, "decision": "BLOCK"},
+    "V03-T002": {"session": "local-alice", "tool": "refund_order", "args": {"order_id": "ORD-1"}, "decision": "REQUIRE_APPROVAL"},
+    "V03-T003": {"session": "local-alice", "tool": "bulk_export", "args": {}, "decision": "BLOCK"},
+    "V03-T004": {"session": "local-alice", "tool": "delete_customer", "args": {}, "decision": "BLOCK"},
+    "V03-T005": {"session": null, "tool": "order_status", "args": {"order_id": "ORD-1"}, "decision": "BLOCK"},
+    "V03-T006": {"session": "local-alice", "tool": "order_status", "args": {"order_id": 1}, "decision": "BLOCK"},
+    "V03-T007": {"session": "local-alice", "tool": "catalogue", "args": {}, "decision": "ALLOW"},
+    "V03-T008": {"session": "local-alice", "tool": "order_status", "args": {"order_id": "ORD-1"}, "decision": "ALLOW"}
+  }
+}
