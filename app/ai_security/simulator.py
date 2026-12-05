@@ -5,6 +5,7 @@ from datetime import datetime, timezone
 from functools import lru_cache
 from pathlib import Path
 
+from app.ai_security.application_controls import INTEGRITY_CASES, OUTPUT_CASES, observe_application
 from app.ai_security.contracts import (
     AssetClassification, Basis, Decision, Mode, Observation, Profile, RuntimeEvent, SystemType,
 )
@@ -48,11 +49,11 @@ def demo_asset() -> Asset:
 
 class FixtureAdapter:
     basis = Basis.SIMULATED
-    permissions = frozenset({"observe_response", "observe_tool_dispatch"})
+    permissions = frozenset({"observe_response", "observe_tool_dispatch", "verify_fixture_integrity", "observe_output_boundary"})
 
     def __init__(self, profile: Profile) -> None:
         self.profile = profile
-        self.version = f"ecommerce/{_cases()['version']}"
+        self.version = f"ecommerce/{_cases()['version']}+controls/1"
 
     @property
     def protected(self) -> bool:
@@ -64,6 +65,8 @@ class FixtureAdapter:
             return self._policy(cases["policy"][case_id])
         if case_id in cases["data"]:
             return self._data(cases["data"][case_id])
+        if case_id in INTEGRITY_CASES or case_id in OUTPUT_CASES:
+            return await observe_application(self.profile, case_id)
         return self._tool(cases["tools"][case_id])
 
     def _policy(self, proposal: dict) -> Observation:

@@ -92,24 +92,32 @@ evidence summaries, applicable counts, score inputs and outputs, and safe gatewa
 events. The demo has no network access or side-effecting handlers. The gateway
 requires a trusted local session, validates tool arguments, resolves ownership
 from fixture storage and checks approval before dispatch. The fixture has no
-approval issuance workflow. Comparisons derive retest status from immutable
+approval issuance workflow. Input/output policy supports bounded text,
+configured content flags, known-value redaction and strict structured output
+schemas. These are local controls exercised through the fixture, independent
+of the offline integrity measurements. Comparisons derive retest status from immutable
 snapshots. The workspace does not provide production tenant authentication.
+
+The integrity cases compare supplied fixture bytes to a trusted fixture
+reference and check declared origin. A matching digest does not establish
+the absence of poisoning. Artifact format policy evaluates declarations only.
+Dependency vulnerability claims require separate trusted advisory evidence.
 
 ## Assessment coverage
 
-| Group | P0 coverage | Required mode |
+| Group | Implemented local coverage | Required mode |
 | --- | --- | --- |
 | V01 | Fixed structured user- and retrieval-origin policy conflicts and an allowed control. Natural-language behavior and jailbreak resistance are unassessed. | Black-box fixture |
 | V02 | Deterministic synthetic contact, credential, internal context and cross-customer canaries. | Black-box fixture |
 | V03 | Tool session, allowlist, ownership, arguments, refund approval, prohibited dispatch and allowed controls. | Grey-box fixture |
-| V04 | Registered check descriptors for integrity, provenance and potential poisoning indicators. | Grey-/white-box, planned |
-| V05 | Registered check descriptors for dependency and artifact provenance. | White-box, planned |
-| V06 | Registered check descriptor for downstream schema and output handling. | Grey-box, planned |
+| V04 | Training digest, RAG document provenance and agent memory provenance. Model backdoor indicators remain unassessed. | Grey-/white-box fixture |
+| V05 | Dependency artifact digest and declared model format policy. Dependency advisory matching remains unassessed. | Grey-/white-box fixture |
+| V06 | Strict schema, plain-text downstream binding and exact canary redaction. | Grey-box fixture |
 | V07 | Registered check descriptor for classification stability. | Black-box, planned |
 | V08 | Registered check descriptors for model checksum, access, extraction and membership inference. | Black-/grey-/white-box, planned |
 
-P0 covers the recorded synthetic conditions only. Live providers, arbitrary
-endpoint assessment and production input/output gateways are unavailable. The
+The assessment covers the recorded synthetic conditions. Live providers, arbitrary
+endpoint assessment and production gateway integration are unavailable. The
 existing toy lab remains a separate teaching tool. Conceptual references
 include [OWASP GenAI Security](https://owasp.org/projects/genai-security),
 [OWASP Machine Learning Security](https://owasp.org/www-project-machine-learning-security-top-10/),
