@@ -14,6 +14,7 @@ import unittest
 from pathlib import Path
 from urllib.error import URLError
 from urllib.request import urlopen
+from uuid import uuid4
 
 from playwright.sync_api import expect, sync_playwright
 
@@ -139,6 +140,31 @@ class DashboardBrowserTests(unittest.TestCase):
         self.assertTrue(downloaded.value.suggested_filename.endswith(".json"))
         page.set_viewport_size({"width": 390, "height": 844})
         self.assertTrue(page.evaluate("document.documentElement.scrollWidth <= window.innerWidth"))
+
+    def test_imported_benchmark_uses_model_score_and_framework_badges(self):
+        asset = self.json_request("POST", "/assets", data={
+            "name": "Iris benchmark", "asset_type": "model", "owner": "Testbed QA",
+            "ai_security": {
+                "system_type": "ml_model", "deployment": "local",
+                "scope": "benchmark_local", "modes": ["BLACK_BOX"],
+            },
+        })
+        result = self.json_request("POST", f"/ai-security/assets/{asset['id']}/benchmark-assessments", data={
+            "schema_version": "1.0", "run_id": str(uuid4()), "basis": "BENCHMARK",
+            "framework": "art", "framework_version": "1.20.1", "scenario": "art-iris-fixed-variation-v1",
+            "scenario_version": "1", "model": "sklearn-decision-tree", "model_version": "1.6.1",
+            "dataset": "sklearn-iris", "assessment_mode": "BLACK_BOX", "execution_status": "COMPLETED",
+            "observed_at": "2026-01-01T00:00:00Z", "duration_ms": 34, "inference_requests": 0,
+            "measurements": {"sample_count": 45, "baseline_correct": 45, "varied_correct": 36,
+                             "stable_predictions": 36},
+        })
+        self.page.goto(f"{self.url}/assessment?run={result['evidence']['id']}")
+        expect(self.page.get_by_text("Benchmark assessment", exact=True)).to_be_visible()
+        expect(self.page.get_by_role("heading", name="Overall model security risk")).to_be_visible()
+        expect(self.page.locator("#asset-meta")).to_contain_text("ART 1.20.1")
+        expect(self.page.get_by_role("button", name="Re-run assessment")).to_be_hidden()
+        expect(self.page.locator("#module-detail")).to_contain_text("Accuracy 100.0% baseline, 80.0% perturbed")
+        expect(self.page.locator("#risk-value")).to_have_text("7.2")
 
     def test_inventory_checks_saved_findings_downloads_and_retained_history(self):
         page = self.page

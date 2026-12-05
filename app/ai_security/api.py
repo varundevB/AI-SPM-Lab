@@ -1,13 +1,16 @@
 """AI application assessment routes for the local inventory workspace."""
 
-from typing import Annotated
+from typing import Annotated, Literal
 from uuid import UUID
 
 from fastapi import APIRouter, HTTPException, Query, Request, Response
+from pydantic import ValidationError
 from starlette.concurrency import run_in_threadpool
 
+from app.ai_security.benchmark import BENCHMARK_REGISTRY, import_benchmark
+from app.ai_security.benchmark_contract import BenchmarkEvidence
 from app.ai_security.contracts import (
-    AssessmentRequest, Module, Profile, RuntimeEvent, Status, SystemType, TestResult,
+    AssessmentRequest, Mode, Module, Profile, RuntimeEvent, Status, SystemType, TestResult,
 )
 from app.ai_security.local_model import LocalModelAdapter, model_demo_asset
 from app.ai_security.orchestrator import assess
@@ -80,8 +83,9 @@ def comparison(baseline: Assessment, target: Assessment) -> dict:
 
 
 @router.get("/modules", response_model=list[Module])
-def modules() -> list[Module]:
-    return [module for module, _ in DEFAULT_REGISTRY.values()]
+def modules(basis: Literal["SIMULATED", "BENCHMARK"] = "SIMULATED") -> list[Module]:
+    registry = BENCHMARK_REGISTRY if basis == "BENCHMARK" else DEFAULT_REGISTRY
+    return [module for module, _ in registry.values()]
 
 
 @router.post("/assets/{asset_id}/assessments", status_code=201, response_model=Assessment)
@@ -100,6 +104,42 @@ async def start(asset_id: UUID, payload: AssessmentRequest, request: Request, re
     await run_in_threadpool(inventory.save_assessments, result)
     response.headers["Location"] = f"/ai-security/assessments/{result.evidence.id}"
     return result
+
+
+@router.post("/assets/{asset_id}/benchmark-assessments", status_code=201, response_model=Assessment)
+async def ingest_benchmark(asset_id: UUID, request: Request, response: Response) -> Assessment:
+    inventory = request.app.state.inventory
+    asset = await run_in_threadpool(inventory.get, asset_id)
+    if asset is None:
+        raise HTTPException(404, "Asset not found")
+    classification = asset.ai_security
+    if (
+        asset.environment != "development" or asset.asset_type != "model"
+        or classification.deployment != "local" or classification.scope != "benchmark_local"
+        or classification.system_type != SystemType.ML_MODEL or Mode.BLACK_BOX not in classification.modes
+    ):
+        raise HTTPException(403, "Import requires a local development ML benchmark asset with black-box access")
+    if request.headers.get("content-type", "").split(";", 1)[0].strip().lower() != "application/json":
+        raise HTTPException(415, "Benchmark evidence requires application/json")
+
+    body = bytearray()
+    async for chunk in request.stream():
+        if len(body) + len(chunk) > 16384:
+            raise HTTPException(413, "Benchmark evidence exceeds the import limit")
+        body.extend(chunk)
+    try:
+        submitted = BenchmarkEvidence.model_validate_json(body)
+    except ValidationError as error:
+        # Never reflect untrusted input or unsupported field names in API errors.
+        raise HTTPException(422, "Invalid benchmark evidence for contract 1.0") from error
+
+    result = await import_benchmark(asset, submitted)
+    saved_result, created = await run_in_threadpool(inventory.save_assessment_once, result)
+    if saved_result.evidence.benchmark != submitted:
+        raise HTTPException(409, "This benchmark run ID already has different evidence for the asset")
+    response.status_code = 201 if created else 200
+    response.headers["Location"] = f"/ai-security/assessments/{saved_result.evidence.id}"
+    return saved_result
 
 
 @router.post("/demo", status_code=201)

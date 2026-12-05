@@ -107,12 +107,20 @@ function showView(view) {
 function renderOverview({ evidence, score }) {
   $("asset-name").textContent = evidence.asset_name;
   $("breadcrumb").textContent = evidence.asset_name;
-  $("asset-meta").textContent = [
+  const benchmark = evidence.benchmark;
+  $("asset-meta").textContent = benchmark ? [
+    "Iris fixed input variation", `ART ${benchmark.framework_version}`,
+    `scikit-learn decision tree ${benchmark.model_version}`,
+  ].join(" · ") : [
     readable(evidence.classification.system_type), readable(evidence.classification.deployment),
     `${readable(evidence.profile)} profile`,
   ].join(" · ");
-  $("run-time").textContent = formatDate(evidence.completed_at);
-  $("basis").textContent = evidence.basis === "SIMULATED" ? "Simulated assessment" : "Live assessment";
+  $("run-time").textContent = formatDate(benchmark?.observed_at ?? evidence.completed_at);
+  $("risk-title").textContent = ["ml_model", "vision_model"].includes(evidence.classification.system_type)
+    ? "Overall model security risk"
+    : "Overall AI application risk";
+  $("basis").textContent = `${readable(evidence.basis)} assessment`;
+  $("rerun-button").hidden = Boolean(benchmark);
   $("basis").hidden = false;
   $("score-status").textContent = {
     AVAILABLE: "Assessment complete", PROVISIONAL: "Provisional score", UNAVAILABLE: "Score unavailable",
@@ -213,7 +221,11 @@ function selectModule(moduleId) {
   const caption = node("div");
   caption.append(
     node("strong", failed.length ? "Violations observed" : moduleScore.executed ? "No violations observed" : moduleBand(moduleScore)[0]),
-    node("p", `${moduleScore.failed} failed · ${moduleScore.executed} / ${moduleScore.planned} applicable checks executed`),
+    node("p", [
+      `${moduleScore.failed} failed`,
+      `${moduleScore.executed} / ${moduleScore.planned} applicable checks executed`,
+      moduleScore.confidence ? `${readable(moduleScore.confidence)} confidence` : null,
+    ].filter(Boolean).join(" · ")),
   );
   outcome.append(caption, node("strong", riskText(moduleScore.risk), "outcome-score"));
 
@@ -300,9 +312,9 @@ function display(run) {
 
 function renderComparison(before, after, comparison) {
   const chart = node("div", undefined, "comparison-chart");
-  for (const record of [before, after]) {
+  for (const [label, record] of [["Baseline", before], ["Target", after]]) {
     const block = node("div");
-    const name = readable(record.evidence.profile);
+    const name = record.evidence.benchmark ? label : readable(record.evidence.profile);
     block.append(node("p", `${name} risk ${riskText(record.score.risk)}`));
     if (record.score.risk !== null) block.append(progress(record.score.risk, name, record.score.severity));
     chart.append(block);

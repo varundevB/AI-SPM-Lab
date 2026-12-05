@@ -75,6 +75,13 @@ artifact verification and model access checks.
 For API routes, local scope requirements, the risk formula and the coverage
 matrix, see [AI application security architecture](docs/ai-security-architecture.md).
 
+## Import a testbed benchmark
+
+The separated testbed exports bounded JSON measurements. AI-SPM-Lab uses its
+existing SQLite and scoring engine to import and display ART Iris benchmark
+results from a registered local benchmark asset. The testbed dependencies stay
+in their own environment. See the [integration walkthrough](docs/testbed-architecture.md).
+
 ## Container quick start
 
 With Docker Engine/Desktop running and Docker Compose installed:

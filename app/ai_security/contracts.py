@@ -8,6 +8,8 @@ from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field
 
+from app.ai_security.benchmark_contract import BenchmarkEvidence
+
 Feature = Literal["rag_enabled", "tools_enabled", "sensitive_data", "model_artifacts", "source_available", "training_data"]
 Rating = Annotated[int, Field(ge=1, le=5)]
 Fraction = Annotated[float, Field(ge=0, le=1, allow_inf_nan=False)]
@@ -47,18 +49,21 @@ class AssetClassification(BaseModel):
     model_artifacts: bool | None = None
     source_available: bool | None = None
     training_data: bool | None = None
-    scope: Literal["inventory_only", "synthetic_local"] = "inventory_only"
+    scope: Literal["inventory_only", "synthetic_local", "benchmark_local"] = "inventory_only"
     modes: tuple[Mode, ...] = Field(default=(), max_length=3)
 
 
 class Profile(str, Enum):
     BASELINE = "baseline"
     PROTECTED = "protected"
+    BENCHMARK = "benchmark"
 
 
 class Basis(str, Enum):
     SIMULATED = "SIMULATED"
     LIVE = "LIVE"
+    BENCHMARK = "BENCHMARK"
+    STATIC = "STATIC"
 
 
 class Decision(str, Enum):
@@ -157,7 +162,7 @@ class TestResult(BaseModel):
 
 class AssessmentRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
-    profile: Profile = Profile.PROTECTED
+    profile: Literal[Profile.BASELINE, Profile.PROTECTED] = Profile.PROTECTED
 
 
 class RunEvidence(BaseModel):
@@ -173,6 +178,7 @@ class RunEvidence(BaseModel):
     modules: tuple[Module, ...]
     results: tuple[TestResult, ...]
     events: tuple[RuntimeEvent, ...] = ()
+    benchmark: BenchmarkEvidence | None = None
 
 
 ModuleExecutor = Callable[[Adapter, Check], Awaitable[Observation]]

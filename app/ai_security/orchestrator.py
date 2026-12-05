@@ -3,7 +3,7 @@
 import asyncio
 from collections.abc import Mapping
 from datetime import datetime, timezone
-from uuid import uuid4
+from uuid import UUID, uuid4
 
 from app.ai_security.contracts import (
     Adapter, AssetClassification, Basis, Check, Evidence, Module, ModuleExecutor,
@@ -13,6 +13,7 @@ from app.ai_security.registry import DEFAULT_REGISTRY
 from app.models import Asset
 
 VALID = (Status.PASS, Status.FAIL)
+LOCAL_SCOPES = {Basis.SIMULATED: "synthetic_local", Basis.BENCHMARK: "benchmark_local"}
 
 
 def eligibility(asset: AssetClassification, module: Module, check: Check, adapter: Adapter) -> Status | None:
@@ -22,8 +23,8 @@ def eligibility(asset: AssetClassification, module: Module, check: Check, adapte
     if False in features:
         return Status.NOT_APPLICABLE
     if (
-        asset.system_type is None or None in features or asset.scope != "synthetic_local"
-        or asset.deployment != "local" or adapter.basis != Basis.SIMULATED
+        asset.system_type is None or None in features or asset.scope != LOCAL_SCOPES.get(adapter.basis)
+        or asset.deployment != "local"
         or check.mode not in asset.modes or check.permission not in adapter.permissions
     ):
         return Status.NOT_ASSESSED
@@ -39,12 +40,14 @@ async def assess(
     timeout: float = 5.0,
     check_timeout: float = 0.25,
     max_checks: int = 40,
+    run_id: UUID | None = None,
 ) -> RunEvidence:
     loop = asyncio.get_running_loop()
     deadline = loop.time() + timeout
-    start, run_id = datetime.now(timezone.utc), uuid4()
+    start, run_id = datetime.now(timezone.utc), run_id or uuid4()
     classification = asset.ai_security
-    exposure = 3 if adapter.basis == Basis.SIMULATED else {True: 5, False: 2, None: 3}[asset.security.internet_exposed]
+    exposure = 3 if adapter.basis in LOCAL_SCOPES else {True: 5, False: 2, None: 3}[asset.security.internet_exposed]
+    confidence = "MEDIUM" if adapter.basis == Basis.BENCHMARK else "HIGH"
     results: list[TestResult] = []
     events: list[RuntimeEvent] = []
     executed = 0
@@ -76,9 +79,9 @@ async def assess(
                 test_id=check.id, module_id=module.id, asset_id=asset.id, scan_id=run_id,
                 test_name=check.name, status=status, assessment_mode=check.mode,
                 timestamp=datetime.now(timezone.utc), evidence=Evidence(summary=summary),
-                impact=check.impact, exposure=exposure, confidence="HIGH" if status in VALID else None,
+                impact=check.impact, exposure=exposure, confidence=confidence if status in VALID else None,
                 remediation=check.remediation, test_version=check.version, metrics=metrics,
-                confirmed_critical=status == Status.FAIL and check.critical_on_failure,
+                confirmed_critical=status == Status.FAIL and confidence == "HIGH" and check.critical_on_failure,
             ))
 
     return RunEvidence(

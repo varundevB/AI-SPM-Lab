@@ -24,3 +24,46 @@ keep independent expected outcomes out of the product execution process.
 See [Benchmark evidence contract 1.0](contracts/benchmark-evidence-v1.md) for
 the handoff. The original fixture demonstrations remain available through the
 product and retain their SIMULATED label.
+
+## Reproduce the local integration
+
+In AI-SPM-Testbed, follow the runner README to build its isolated Python
+environment and save the benchmark envelope.
+
+```bash
+.venv/bin/python -m ai_spm_testbed run-art > /tmp/ai-spm-art-evidence.json
+```
+
+With the product running on loopback, register a local benchmark asset once.
+
+```bash
+curl -fsS http://127.0.0.1:8000/assets \
+  -H 'Content-Type: application/json' \
+  -d '{
+    "name": "Iris ART benchmark",
+    "asset_type": "model",
+    "owner": "Local benchmark",
+    "ai_security": {
+      "system_type": "ml_model",
+      "deployment": "local",
+      "scope": "benchmark_local",
+      "modes": ["BLACK_BOX"]
+    }
+  }'
+```
+
+Use the returned asset ID to import the saved evidence.
+
+```bash
+curl -fsS http://127.0.0.1:8000/ai-security/assets/ASSET_ID/benchmark-assessments \
+  -H 'Content-Type: application/json' \
+  --data-binary @/tmp/ai-spm-art-evidence.json
+```
+
+Open **AI Security** to review the saved run and its ART and scikit-learn
+versions. `GET /ai-security/modules?basis=BENCHMARK` returns the applicable
+registry descriptors for benchmark imports. An identical import for the same asset and runner ID returns the
+existing assessment. Reusing an ID with different evidence returns a conflict.
+To retest, run the isolated runner again and import its new envelope for the
+same asset. The benchmark tab shows model risk independently of configuration
+scans. Risk coverage reflects only measures the product could validate.

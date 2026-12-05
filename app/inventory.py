@@ -72,6 +72,17 @@ class InventoryStore:
         with self._connection() as connection:
             assessment_storage.insert(connection, assessments, demo_asset)
 
+    def save_assessment_once(
+        self, assessment: assessment_storage.Assessment,
+    ) -> tuple[assessment_storage.Assessment, bool]:
+        with self._connection() as connection:
+            connection.execute("BEGIN IMMEDIATE")
+            existing = assessment_storage.read(connection, assessment.evidence.id)
+            if existing is not None:
+                return existing, False
+            assessment_storage.insert(connection, (assessment,))
+            return assessment, True
+
     def get_assessment(self, assessment_id: UUID) -> assessment_storage.Assessment | None:
         with self._connection() as connection:
             return assessment_storage.read(connection, assessment_id)
