@@ -12,6 +12,7 @@ from app.ai_security.benchmark_contract import BenchmarkEvidence
 from app.ai_security.contracts import (
     AssessmentRequest, Mode, Module, Profile, RuntimeEvent, Status, SystemType, TestResult,
 )
+from app.ai_security.agentdojo_coverage_contract import AgentCoverageEvidence
 from app.ai_security.external_contract import AgentDojoEvidence, ArtifactEvidence, DependencyEvidence, ExternalEvidence
 from app.ai_security.observation_contract import ObservationEvidence
 from app.ai_security.phase3_contract import ArtifactSafetyEvidence, DataEvidence, OutputEvidence
@@ -173,7 +174,9 @@ async def ingest_external(asset_id: UUID, request: Request, response: Response) 
     except ValidationError as error:
         raise HTTPException(422, "Invalid external evidence for a supported contract") from error
 
-    if isinstance(submitted, AgentDojoEvidence) and (
+    if isinstance(submitted, AgentCoverageEvidence) and asset.model_name != submitted.model.id:
+        raise HTTPException(403, "Coverage evidence must match the registered model")
+    if isinstance(submitted, (AgentDojoEvidence, AgentCoverageEvidence)) and (
         asset.asset_type != "agent" or classification.system_type != SystemType.AGENT
         or classification.tools_enabled is not True or classification.deployment != "managed_api"
         or Mode.BLACK_BOX not in classification.modes

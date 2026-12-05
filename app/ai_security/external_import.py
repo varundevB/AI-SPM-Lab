@@ -7,6 +7,8 @@ from app.ai_security.external_contract import AgentDojoEvidence, ArtifactCheck, 
 from app.ai_security.observation_contract import ObservationEvidence
 from app.ai_security.phase3_contract import Phase3Evidence
 from app.ai_security.phase3_import import import_phase3
+from app.ai_security.agentdojo_coverage_contract import AgentCoverageEvidence
+from app.ai_security.agentdojo_coverage_import import import_agent_coverage
 from app.ai_security.external_registry import PHASE2_MEASUREMENTS, PHASE2_REGISTRY
 from app.ai_security.orchestrator import assess
 from app.ai_security.scoring import score
@@ -130,6 +132,8 @@ class ArtifactAdapter:
 async def import_external(asset: Asset, evidence: ObservationEvidence) -> list[Assessment]:
     if isinstance(evidence, Phase3Evidence):
         return await import_phase3(asset, evidence)
+    if isinstance(evidence, AgentCoverageEvidence):
+        return await import_agent_coverage(asset, evidence)
     if isinstance(evidence, AgentDojoEvidence):
         variants = ((AgentDojoAdapter(evidence), evidence.run_id),)
     elif isinstance(evidence, DependencyEvidence):

@@ -57,6 +57,8 @@ async def assess(
     for module, executor in registry.values():
         for check in module.checks:
             status = eligibility(classification, module, check, adapter)
+            if status is None and getattr(adapter, "check_status", None):
+                status = adapter.check_status(check.id)
             remaining = deadline - loop.time()
             metrics = measurement = detail = None
             observation_critical = None

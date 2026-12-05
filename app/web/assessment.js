@@ -109,9 +109,11 @@ function renderOverview({ evidence, score }) {
   $("breadcrumb").textContent = evidence.asset_name;
   const benchmark = evidence.benchmark;
   const external = evidence.external;
-  $("asset-meta").textContent = external?.framework === "agentdojo" ? [
-    `AgentDojo ${external.framework_version}`, `${external.suite} · ${external.scenario_count} scenarios`,
-    external.model.id, `${external.inference.total_tokens} inference tokens`,
+  const agentBenchmark = external?.framework === "agentdojo" ? external : null;
+  $("asset-meta").textContent = agentBenchmark ? [
+    `AgentDojo ${agentBenchmark.framework_version}`,
+    agentBenchmark.suite ? `${agentBenchmark.suite} · ${agentBenchmark.scenario_count} scenarios` : agentBenchmark.profile,
+    agentBenchmark.model.id, `${agentBenchmark.inference.total_tokens} inference tokens`,
   ].filter(Boolean).join(" · ") : external ? [
     `${readable(external.scenario.replaceAll("-v1", ""))}`,
     `${external.framework} ${external.framework_version}`,
