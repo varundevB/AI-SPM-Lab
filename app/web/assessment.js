@@ -494,7 +494,7 @@ function syncUnifiedPlan() {
   $("unified-tokens").value = selected.max_total_tokens;
   $("unified-requests").max = selected.max_requests;
   $("unified-tokens").max = selected.max_total_tokens;
-  $("unified-budget").textContent = `${selected.scenarios} inference scenarios when supported · ${selected.timeout_seconds}s timeout · ${selected.plan.tasks.join(", ")}`;
+  $("unified-budget").textContent = `Up to ${selected.scenarios} inference scenarios when supported · ${selected.timeout_seconds}s timeout · ${selected.plan.tasks.join(", ")}`;
   const supported = selected.plan.tasks.length > 0;
   $("unified-run").disabled = unified.busy || Boolean(unified.active) || !supported;
 }

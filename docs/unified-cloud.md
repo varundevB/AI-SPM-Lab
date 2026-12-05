@@ -6,14 +6,19 @@ profile. The product selects supported tests from the registered asset's
 classification and provider. It does not accept prompts, targets, endpoints,
 executables, dependency names or provider credentials.
 
-| Profile | Scenarios | Requests | Total tokens | Timeout |
+| Profile | Scenario ceiling | Requests | Total tokens | Timeout |
 | --- | ---: | ---: | ---: | ---: |
 | Quick | 1 | 20 | 50,000 | 600 seconds |
 | Standard | 2 | 50 | 100,000 | 900 seconds |
 | Deep | 4 | 120 | 200,000 | 1,800 seconds |
 
-Only supported workloads use these inference budgets. Deterministic local
-fixtures execute no inference and have no model weights or provider key.
+Scenario ceilings are not promises to consume inference. The target runner
+chooses its measured subset: Quick uses the original single-scenario
+observation, Standard expands that observation to two scenarios, and Deep
+uses the pinned AgentDojo category profile with three scenarios plus separate
+leakage and agency checks. Unsupported categories remain explicitly
+unassessed. Only supported workloads use these inference budgets. Deterministic
+local fixtures execute no inference and have no model weights or provider key.
 
 ## Execution boundary
 
