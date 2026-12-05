@@ -113,7 +113,7 @@ EOF
       printf 'demo %s\n' \"\$hash\" | sudo tee secrets/users.caddy >/dev/null
       sudo chmod 444 secrets/users.caddy
       printf 'AI_SPM_DOMAIN=%s\nAI_SPM_CADDY_AUTH_FILE=/srv/ai-spm/secrets/users.caddy\n' '$AI_SPM_DOMAIN' > AI-SPM-Lab/deploy/cloud/.env
-      cd AI-SPM-Lab/deploy/cloud && ./start.sh
+      cd AI-SPM-Lab/deploy/cloud && ./start.sh --build
       sudo rm -f /srv/ai-spm/secrets/demo-password.txt"
     # Admin access is verified, so close the metadata endpoint before the demo.
     aws ec2 modify-instance-metadata-options --instance-id "$INSTANCE_ID" --http-endpoint disabled >/dev/null

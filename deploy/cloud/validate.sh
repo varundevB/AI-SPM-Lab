@@ -1,6 +1,11 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
+if [ "$(uname -s)" != "Linux" ]; then
+  echo "Compose validation runs on EC2; no local Docker readiness check is required." >&2
+  exit 1
+fi
+
 cd "$(dirname "$0")"
 
 docker compose --file compose.yaml config --format json | python3 -c '

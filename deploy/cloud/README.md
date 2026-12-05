@@ -17,13 +17,17 @@ password only through the approved channel. Copy `.env.example` to `.env`,
 set `AI_SPM_DOMAIN` to the approved DNS name or stable public IPv4 address,
 and set `AI_SPM_CADDY_AUTH_FILE` to the absolute hash-file path.
 
-On the approved instance, from this directory:
+On the approved EC2 instance, from this directory:
 
 ```bash
-./validate.sh
-./start.sh
+./start.sh --build   # first deployment or after a source change
 docker compose ps
 ```
+
+Run `./start.sh` without arguments for later restarts; it reuses the existing
+images. Both scripts refuse to run on macOS. The workstation lifecycle and
+smoke-test commands in `aws.sh` use only AWS CLI, SSH and HTTPS; they never
+invoke local Docker or require Docker Desktop.
 
 Use `https://<approved-host>/assessment` to sign in and start the cloud ART
 benchmark. Caddy requests a short-lived certificate over port 443. Verify the
@@ -31,10 +35,11 @@ public certificate and a 401 response for an unauthenticated request before
 sharing the URL. The dashboard reports worker availability and job status.
 The completed assessment is saved into the persistent product data volume.
 
-The checked-in debug and smoke overrides are for local validation. They
-bind TLS to loopback port 8443, use a test CA, and still require an external
-credential hash. Use them together. The public deployment uses only the
-base Compose file.
+The checked-in debug and smoke overrides are optional validation aids for the
+EC2 instance only. They bind TLS to loopback port 8443, use a test CA, and
+still require an external credential hash. Do not run them on the workstation;
+use `./aws.sh verify` for deployment smoke tests. The public deployment uses
+only the base Compose file.
 
 ```bash
 docker compose -f compose.yaml -f compose.debug.yaml -f compose.smoke.yaml up --build -d --wait
