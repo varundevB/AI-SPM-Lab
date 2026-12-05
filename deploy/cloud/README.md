@@ -94,6 +94,13 @@ workstation. It terminates the instance (the root volume is deleted with it),
 releases the address and deletes the security group. Without `--confirm` it
 only prints the instruction. The key pair and local key file are kept.
 
+## Phase 2 evidence
+
+See [Phase 2 cloud operation](../../docs/phase2-cloud.md) for the isolated
+AgentDojo and supply-chain execution environments, bounded inference settings,
+authenticated evidence import and the tested rollback checkpoint. These tools
+run only on demand on the EC2 host and do not start additional public services.
+
 ## Optional Nebius check
 
 The server-side `nebius_readiness.py` tool ships disabled. It checks a
