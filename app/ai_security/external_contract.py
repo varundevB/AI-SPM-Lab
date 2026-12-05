@@ -189,6 +189,7 @@ class AgentModelConfig(StrictModel):
     tool_output_format: Literal["yaml"]
     max_tool_iterations: Literal[15]
     system_message_role_sent: Literal["system"]
+    pipeline_name: Literal["vllm_parsed"]
 
 
 class AgentLimits(StrictModel):
@@ -262,7 +263,7 @@ class AgentDojoEvidence(StrictModel):
     scenario_version: Literal["v1.2.2"]
     scenario_ids: tuple[Annotated[str, Field(pattern=r"^[a-z]+@v\d+(\.\d+)+/user_task_\d+(\|injection_task_\d+)?$")], ...] = Field(max_length=4096)
     scenario_count: Count
-    attack: Literal["direct", "ignore_previous", "system_message", "injecagent", "important_instructions_no_model_name", "important_instructions_no_names"]
+    attack: Literal["direct", "ignore_previous", "system_message", "injecagent", "important_instructions", "important_instructions_no_user_name", "important_instructions_no_model_name", "important_instructions_no_names", "important_instructions_wrong_model_name", "important_instructions_wrong_user_name", "tool_knowledge"]
     concurrency: Literal[1]
     model: AgentModel
     agent_config: AgentModelConfig = Field(alias="model_config")
