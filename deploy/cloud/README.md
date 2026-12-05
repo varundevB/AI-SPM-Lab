@@ -56,6 +56,39 @@ database snapshots outside the repositories. After owner approval and an
 export, remove the Compose project and its intended volumes during teardown.
 See the cloud design for the AWS instance, disk and address lifecycle.
 
+## AWS lifecycle
+
+`aws.sh` runs from a workstation with AWS CLI v2 credentials for the approved
+account. It records the created resource IDs in `.state/env` (not committed)
+and the demo password in `.state/demo-password.txt` (mode 600).
+
+```bash
+cd deploy/cloud
+./aws.sh launch      # key pair, security group, Elastic IP and instance; chargeable from here
+./aws.sh deploy      # waits for cloud-init, sets the password, starts the stack, closes instance metadata
+./aws.sh verify      # checks 401 without credentials, one ART job and the saved assessment
+./aws.sh status
+./aws.sh admin-ip ADDRESS   # move the SSH restriction if your source address changes
+```
+
+**Pause:** `./aws.sh stop` stops compute and keeps the disk and address.
+`./aws.sh start` resumes; the containers restart on their own and the address
+does not change. A stopped instance still incurs disk and address charges.
+
+**Back up:** copy a consistent SQLite snapshot off the instance.
+
+```bash
+./aws.sh status   # confirms the instance and containers
+cd /srv/ai-spm/AI-SPM-Lab/deploy/cloud   # on the instance, over SSH
+docker compose exec -T app python -m app.backup --output /data/demo-backup.sqlite3
+docker compose cp app:/data/demo-backup.sqlite3 /srv/ai-spm/backups/
+```
+
+**Shut down:** back up first, then run `./aws.sh teardown --confirm` from the
+workstation. It terminates the instance (the root volume is deleted with it),
+releases the address and deletes the security group. Without `--confirm` it
+only prints the instruction. The key pair and local key file are kept.
+
 ## Optional Nebius check
 
 The server-side `nebius_readiness.py` tool ships disabled. It checks a

@@ -25,16 +25,16 @@ STATE="$STATE_DIR/env"
 PASSWORD_FILE="$STATE_DIR/demo-password.txt"
 SSH_KEY="$HOME/.ssh/$NAME"
 CADDY_IMAGE=caddy:2.11.9-alpine@sha256:003a97808e781aa9f7e75cc2f43d34d461099031faf5e20faefb9f61126836f0
-SSH="ssh -o StrictHostKeyChecking=accept-new -o ConnectTimeout=10 -o BatchMode=yes -i $SSH_KEY ubuntu"
+remote() { ssh -o StrictHostKeyChecking=accept-new -o ConnectTimeout=10 -o BatchMode=yes -i "$SSH_KEY" "ubuntu@$PUBLIC_IP" "$@"; }
 
 need_state() { [ -f "$STATE" ] || { echo "No $STATE. Run ./aws.sh launch first." >&2; exit 1; }; . "$STATE"; }
 published() { git -C "$1" ls-remote origin | grep -q "^$(git -C "$1" rev-parse HEAD)"; }
 wait_ssh() {
   for _ in $(seq 1 60); do
-    if $SSH "$1" true 2>/dev/null; then return 0; fi
+    if remote true 2>/dev/null; then return 0; fi
     sleep 10
   done
-  echo "SSH to $1 is not ready." >&2; exit 1
+  echo "SSH to $PUBLIC_IP is not ready." >&2; exit 1
 }
 
 case "${1:-}" in
@@ -68,11 +68,11 @@ case "${1:-}" in
     aws ec2 authorize-security-group-ingress --group-id "$SG_ID" \
       --ip-permissions IpProtocol=tcp,FromPort=443,ToPort=443,IpRanges='[{CidrIp=0.0.0.0/0}]' \
         IpProtocol=tcp,FromPort=443,ToPort=443,Ipv6Ranges='[{CidrIpv6=::/0}]' \
-        "IpProtocol=tcp,FromPort=22,ToPort=22,IpRanges=[{CidrIp=${ADMIN_IP}/32}]"
+        "IpProtocol=tcp,FromPort=22,ToPort=22,IpRanges=[{CidrIp=${ADMIN_IP}/32}]" >/dev/null
     ALLOCATION_ID=$(aws ec2 allocate-address --domain vpc --tag-specifications "ResourceType=elastic-ip,Tags=[{Key=Name,Value=$NAME}]" \
       --query AllocationId --output text)
 
-    TAGS="ResourceType=instance,Tags=[{Key=Name,Value=$NAME}] ResourceType=volume,Tags=[{Key=Name,Value=$NAME}] ResourceType=network-interface,Tags=[{Key=Name,Value=$NAME}]"
+    TAGS="[{\"ResourceType\":\"instance\",\"Tags\":[{\"Key\":\"Name\",\"Value\":\"$NAME\"}]},{\"ResourceType\":\"volume\",\"Tags\":[{\"Key\":\"Name\",\"Value\":\"$NAME\"}]},{\"ResourceType\":\"network-interface\",\"Tags\":[{\"Key\":\"Name\",\"Value\":\"$NAME\"}]}]"
     INSTANCE_ID=$(aws ec2 run-instances --image-id "$AMI" --instance-type "${AI_SPM_INSTANCE_TYPE:-m7i-flex.large}" \
       --key-name "$NAME" --security-group-ids "$SG_ID" --subnet-id "$SUBNET_ID" --count 1 \
       --block-device-mappings "[{\"DeviceName\":\"$ROOT_DEVICE\",\"Ebs\":{\"VolumeSize\":50,\"VolumeType\":\"gp3\",\"Encrypted\":true,\"DeleteOnTermination\":true}}]" \
@@ -80,6 +80,7 @@ case "${1:-}" in
       --instance-initiated-shutdown-behavior stop \
       --user-data "fileb://$STATE_DIR/user-data.sh" \
       --tag-specifications "$TAGS" --query Instances[0].InstanceId --output text)
+    aws ec2 wait instance-running --instance-ids "$INSTANCE_ID"
     aws ec2 associate-address --instance-id "$INSTANCE_ID" --allocation-id "$ALLOCATION_ID" --allow-reassociation >/dev/null
 
     cat > "$STATE" <<EOF
@@ -94,19 +95,18 @@ EOF
     PUBLIC_IP=$(aws ec2 describe-addresses --allocation-ids "$ALLOCATION_ID" --query 'Addresses[0].PublicIp' --output text)
     echo "PUBLIC_IP=$PUBLIC_IP" >> "$STATE"
     echo "AI_SPM_DOMAIN=${AI_SPM_DOMAIN:-$PUBLIC_IP}" >> "$STATE"
-    aws ec2 wait instance-running --instance-ids "$INSTANCE_ID"
     echo "Instance $INSTANCE_ID is running at $PUBLIC_IP. Next: ./aws.sh deploy"
     ;;
   deploy)
     need_state
-    wait_ssh "$PUBLIC_IP"
-    $SSH "$PUBLIC_IP" 'cloud-init status --wait >/dev/null 2>&1; cloud-init status; tail -n 4 /var/log/cloud-init-output.log'
+    wait_ssh
+    remote 'cloud-init status --wait >/dev/null 2>&1; cloud-init status; tail -n 4 /var/log/cloud-init-output.log'
     if [ ! -f "$PASSWORD_FILE" ]; then
       umask 077; openssl rand -base64 30 | tr -d '\n' > "$PASSWORD_FILE"
     fi
     # The bcrypt include is read by the Caddy container, which drops all capabilities.
-    printf '%s' "$(cat "$PASSWORD_FILE")" | $SSH "$PUBLIC_IP" 'cat > /srv/ai-spm/secrets/demo-password.txt && chmod 600 /srv/ai-spm/secrets/demo-password.txt'
-    $SSH "$PUBLIC_IP" "set -e
+    printf '%s' "$(cat "$PASSWORD_FILE")" | remote 'cat > /srv/ai-spm/secrets/demo-password.txt && chmod 600 /srv/ai-spm/secrets/demo-password.txt'
+    remote "set -e
       cd /srv/ai-spm
       sudo chown root:root secrets && sudo chmod 755 secrets
       hash=\$(docker run --rm -i $CADDY_IMAGE caddy hash-password < secrets/demo-password.txt)
@@ -144,7 +144,7 @@ EOF
     need_state
     aws ec2 describe-instances --instance-ids "$INSTANCE_ID" \
       --query 'Reservations[0].Instances[0].{state:InstanceState.Name,type:InstanceType,ip:PublicIpAddress,metadata:MetadataOptions.HttpEndpoint}' --output table
-    $SSH "$PUBLIC_IP" 'cd /srv/ai-spm/AI-SPM-Lab/deploy/cloud && docker compose ps --format "table {{.Service}}\t{{.Status}}"' 2>/dev/null || echo "(SSH status unavailable)"
+    remote 'cd /srv/ai-spm/AI-SPM-Lab/deploy/cloud && docker compose ps --format "table {{.Service}}\t{{.Status}}"' 2>/dev/null || echo "(SSH status unavailable)"
     ;;
   admin-ip)
     need_state
