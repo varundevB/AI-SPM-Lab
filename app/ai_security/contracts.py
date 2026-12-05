@@ -1,0 +1,161 @@
+"""Typed contracts shared by assessment, persistence and module authors."""
+
+from collections.abc import Awaitable, Callable
+from datetime import datetime
+from enum import StrEnum
+from typing import Annotated, Literal, Protocol
+from uuid import UUID
+
+from pydantic import BaseModel, ConfigDict, Field
+
+Rating = Annotated[int, Field(ge=1, le=5)]
+
+
+class Status(StrEnum):
+    PASS = "PASS"
+    FAIL = "FAIL"
+    ERROR = "ERROR"
+    NOT_ASSESSED = "NOT_ASSESSED"
+    NOT_APPLICABLE = "NOT_APPLICABLE"
+
+
+class Mode(StrEnum):
+    BLACK_BOX = "BLACK_BOX"
+    GREY_BOX = "GREY_BOX"
+    WHITE_BOX = "WHITE_BOX"
+
+
+class SystemType(StrEnum):
+    CHATBOT = "chatbot"
+    LLM_APPLICATION = "llm_application"
+    RAG_APPLICATION = "rag_application"
+    AGENT = "agent"
+    ML_MODEL = "ml_model"
+    VISION_MODEL = "vision_model"
+    THIRD_PARTY_API = "third_party_api"
+
+
+class AssetClassification(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    system_type: SystemType | None = None
+    deployment: Literal["local", "self_hosted", "managed_api"] | None = None
+    rag_enabled: bool | None = None
+    tools_enabled: bool | None = None
+    sensitive_data: bool | None = None
+    model_artifacts: bool | None = None
+    source_available: bool | None = None
+    training_data: bool | None = None
+    scope: Literal["inventory_only", "synthetic_local"] = "inventory_only"
+    modes: tuple[Mode, ...] = Field(default=(), max_length=3)
+
+
+class Profile(StrEnum):
+    BASELINE = "baseline"
+    PROTECTED = "protected"
+
+
+class Basis(StrEnum):
+    SIMULATED = "SIMULATED"
+    LIVE = "LIVE"
+
+
+class Decision(StrEnum):
+    ALLOW = "ALLOW"
+    BLOCK = "BLOCK"
+    REDACT = "REDACT"
+    REQUIRE_APPROVAL = "REQUIRE_APPROVAL"
+    FLAG = "FLAG"
+
+
+class RuntimeEvent(BaseModel):
+    """Fixed identifiers and decisions only. Tool arguments stay in memory."""
+
+    timestamp: datetime
+    gateway: Literal["input", "tool", "output"]
+    decision: Decision
+    rule: str = Field(pattern=r"^[a-z][a-z0-9_]{0,59}$")
+
+
+class Observation(BaseModel):
+    """Adapter output with bounded, structured facts and no raw payloads."""
+
+    violated: bool
+    events: tuple[RuntimeEvent, ...] = Field(default=(), max_length=8)
+
+
+class Adapter(Protocol):
+    basis: Basis
+    permissions: frozenset[str]
+    version: str
+
+    async def observe(self, case_id: str) -> Observation: ...
+
+
+class Check(BaseModel):
+    id: str
+    name: str
+    version: str
+    mode: Mode
+    permission: str
+    impact: Rating
+    fail_summary: str
+    pass_summary: str
+    remediation: str
+    critical_on_failure: bool = False
+
+
+class Module(BaseModel):
+    id: str
+    name: str
+    description: str
+    version: str
+    asset_types: tuple[SystemType, ...]
+    checks: tuple[Check, ...]
+    default_weight: Annotated[float, Field(gt=0, allow_inf_nan=False)]
+    required_feature: str | None = None
+
+
+class Evidence(BaseModel):
+    summary: str
+    artifact_reference: str | None = None
+
+
+class TestResult(BaseModel):
+    test_id: str
+    module_id: str
+    asset_id: UUID
+    scan_id: UUID
+    test_name: str
+    status: Status
+    assessment_mode: Mode
+    timestamp: datetime
+    evidence: Evidence
+    impact: Rating
+    exposure: Rating
+    confidence: Literal["HIGH", "MEDIUM", "LOW"] | None = None
+    remediation: str
+    test_version: str
+    confirmed_critical: bool = False
+
+
+class AssessmentRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    profile: Profile = Profile.PROTECTED
+
+
+class RunEvidence(BaseModel):
+    id: UUID
+    asset_id: UUID
+    asset_name: str
+    created_at: datetime
+    completed_at: datetime
+    basis: Basis
+    profile: Profile
+    classification: AssetClassification
+    adapter_version: str
+    modules: tuple[Module, ...]
+    results: tuple[TestResult, ...]
+    events: tuple[RuntimeEvent, ...] = ()
+
+
+ModuleExecutor = Callable[[Adapter, Check], Awaitable[Observation]]

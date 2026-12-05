@@ -6,6 +6,8 @@ from uuid import UUID, uuid4
 
 from pydantic import BaseModel, ConfigDict, Field, HttpUrl, StrictBool, field_validator, model_validator
 
+from app.ai_security.contracts import AssetClassification
+
 ShortText = Annotated[str, Field(min_length=1, max_length=120)]
 Tag = Annotated[str, Field(min_length=1, max_length=40)]
 Permission = Literal["read", "write", "execute", "admin", "*"]
@@ -47,6 +49,8 @@ class AssetCreate(BaseModel):
     model_name: ShortText | None = None
     tags: list[Tag] = Field(default_factory=list, max_length=10)
     security: SecurityConfiguration = Field(default_factory=SecurityConfiguration)
+
+    ai_security: AssetClassification = Field(default_factory=AssetClassification)
 
     @field_validator("endpoint_url")
     @classmethod
