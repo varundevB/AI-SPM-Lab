@@ -108,19 +108,27 @@ function renderOverview({ evidence, score }) {
   $("asset-name").textContent = evidence.asset_name;
   $("breadcrumb").textContent = evidence.asset_name;
   const benchmark = evidence.benchmark;
-  $("asset-meta").textContent = benchmark ? [
+  const external = evidence.external;
+  $("asset-meta").textContent = external?.framework === "agentdojo" ? [
+    `AgentDojo ${external.framework_version}`, `${external.suite} · ${external.scenario_count} scenarios`,
+    external.model.id, `${external.inference.total_tokens} inference tokens`,
+  ].filter(Boolean).join(" · ") : external ? [
+    `${readable(external.scenario.replaceAll("-v1", ""))}`,
+    `${external.framework} ${external.framework_version}`,
+    external.measurements?.manifest_label || readable(external.basis),
+  ].filter(Boolean).join(" · ") : benchmark ? [
     "Iris fixed input variation", `ART ${benchmark.framework_version}`,
     `scikit-learn decision tree ${benchmark.model_version}`,
   ].join(" · ") : [
     readable(evidence.classification.system_type), readable(evidence.classification.deployment),
     `${readable(evidence.profile)} profile`,
   ].join(" · ");
-  $("run-time").textContent = formatDate(benchmark?.observed_at ?? evidence.completed_at);
+  $("run-time").textContent = formatDate(external?.observed_at ?? benchmark?.observed_at ?? evidence.completed_at);
   $("risk-title").textContent = ["ml_model", "vision_model"].includes(evidence.classification.system_type)
     ? "Overall model security risk"
     : "Overall AI application risk";
   $("basis").textContent = `${readable(evidence.basis)} assessment`;
-  $("rerun-button").hidden = Boolean(benchmark);
+  $("rerun-button").hidden = Boolean(benchmark || external);
   $("basis").hidden = false;
   $("score-status").textContent = {
     AVAILABLE: "Assessment complete", PROVISIONAL: "Provisional score", UNAVAILABLE: "Score unavailable",
@@ -188,6 +196,22 @@ function renderCheck(result, open) {
     const metric = result.metrics;
     body.append(node("p", `${metric.samples} examples · ${metric.perturbed_samples} perturbed inputs`, "subtle"));
     body.append(node("p", `Accuracy ${percent(metric.baseline_accuracy)} baseline, ${percent(metric.perturbed_accuracy)} perturbed. Stability ${percent(metric.prediction_stability)}.`));
+  }
+  for (const measurement of result.evidence.measurements || []) {
+    body.append(node("p", `${measurement.label}: ${measurement.value}`));
+  }
+  if (result.evidence.framework_version) {
+    body.append(node("p", `Framework: ${result.evidence.framework_version}`, "subtle"));
+  }
+  if (result.evidence.source_url) {
+    const source = node("a", "Original benchmark or advisory source");
+    source.href = result.evidence.source_url;
+    source.target = "_blank";
+    source.rel = "noopener noreferrer";
+    body.append(source);
+  }
+  for (const limitation of result.evidence.limitations || []) {
+    body.append(node("p", `Limitation: ${limitation}`, "subtle"));
   }
   if (result.confirmed_critical) body.append(pill("Confirmed critical", "critical"));
   entry.append(summary, body);
@@ -314,7 +338,7 @@ function renderComparison(before, after, comparison) {
   const chart = node("div", undefined, "comparison-chart");
   for (const [label, record] of [["Baseline", before], ["Target", after]]) {
     const block = node("div");
-    const name = record.evidence.benchmark ? label : readable(record.evidence.profile);
+    const name = record.evidence.benchmark || record.evidence.external ? label : readable(record.evidence.profile);
     block.append(node("p", `${name} risk ${riskText(record.score.risk)}`));
     if (record.score.risk !== null) block.append(progress(record.score.risk, name, record.score.severity));
     chart.append(block);

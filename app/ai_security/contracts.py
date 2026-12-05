@@ -9,6 +9,7 @@ from uuid import UUID
 from pydantic import BaseModel, ConfigDict, Field
 
 from app.ai_security.benchmark_contract import BenchmarkEvidence
+from app.ai_security.external_contract import ExternalEvidence
 
 Feature = Literal["rag_enabled", "tools_enabled", "sensitive_data", "model_artifacts", "source_available", "training_data"]
 Rating = Annotated[int, Field(ge=1, le=5)]
@@ -94,12 +95,35 @@ class ClassificationMetrics(BaseModel):
     prediction_stability: Fraction
 
 
+class Measurement(BaseModel):
+    """A redacted, display-safe measurement from a benchmark or static scanner."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    label: str = Field(min_length=1, max_length=80)
+    value: str = Field(min_length=1, max_length=240)
+
+
+class Evidence(BaseModel):
+    model_config = ConfigDict(extra="forbid", populate_by_name=True, serialize_by_alias=True)
+
+    summary: str = Field(min_length=1, max_length=1000)
+    artifact_reference: str | None = Field(default=None, max_length=240)
+    source_url: str | None = Field(default=None, pattern=r"^https://", max_length=1000)
+    framework_version: str | None = Field(default=None, max_length=100)
+    measurements: tuple[Measurement, ...] = Field(default=(), max_length=24)
+    limitations: tuple[str, ...] = Field(default=(), max_length=8)
+
+
 class Observation(BaseModel):
     """Adapter output with bounded, structured facts and no raw payloads."""
 
     violated: bool
     events: tuple[RuntimeEvent, ...] = Field(default=(), max_length=8)
     metrics: ClassificationMetrics | None = None
+    measurement: Fraction | None = None
+    detail: Evidence | None = None
+    confirmed_critical: bool | None = None
 
 
 class Adapter(Protocol):
@@ -136,11 +160,6 @@ class Module(BaseModel):
     required_feature: Feature | None = None
 
 
-class Evidence(BaseModel):
-    summary: str
-    artifact_reference: str | None = None
-
-
 class TestResult(BaseModel):
     test_id: str
     module_id: str
@@ -157,6 +176,7 @@ class TestResult(BaseModel):
     remediation: str
     test_version: str
     metrics: ClassificationMetrics | None = None
+    measurement: Fraction | None = None
     confirmed_critical: bool = False
 
 
@@ -179,6 +199,7 @@ class RunEvidence(BaseModel):
     results: tuple[TestResult, ...]
     events: tuple[RuntimeEvent, ...] = ()
     benchmark: BenchmarkEvidence | None = None
+    external: ExternalEvidence | None = None
 
 
 ModuleExecutor = Callable[[Adapter, Check], Awaitable[Observation]]

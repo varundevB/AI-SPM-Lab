@@ -4,7 +4,7 @@ from typing import Annotated, Literal
 from uuid import UUID
 
 from fastapi import APIRouter, HTTPException, Query, Request, Response
-from pydantic import ValidationError
+from pydantic import TypeAdapter, ValidationError
 from starlette.concurrency import run_in_threadpool
 
 from app.ai_security.benchmark import BENCHMARK_REGISTRY, import_benchmark
@@ -12,6 +12,8 @@ from app.ai_security.benchmark_contract import BenchmarkEvidence
 from app.ai_security.contracts import (
     AssessmentRequest, Mode, Module, Profile, RuntimeEvent, Status, SystemType, TestResult,
 )
+from app.ai_security.external_contract import AgentDojoEvidence, ArtifactEvidence, DependencyEvidence, ExternalEvidence
+from app.ai_security.external_import import import_external
 from app.ai_security.local_model import LocalModelAdapter, model_demo_asset
 from app.ai_security.orchestrator import assess
 from app.ai_security.registry import DEFAULT_REGISTRY, MEASUREMENTS
@@ -21,6 +23,7 @@ from app.ai_security.storage import Assessment, AssessmentSummary
 from app.models import Asset
 
 router = APIRouter(prefix="/ai-security", tags=["AI application security"])
+external_validator = TypeAdapter(ExternalEvidence)
 
 
 def saved(request: Request, assessment_id: UUID) -> Assessment:
@@ -140,6 +143,58 @@ async def ingest_benchmark(asset_id: UUID, request: Request, response: Response)
     response.status_code = 201 if created else 200
     response.headers["Location"] = f"/ai-security/assessments/{saved_result.evidence.id}"
     return saved_result
+
+
+@router.post("/assets/{asset_id}/evidence-assessments", status_code=201)
+async def ingest_external(asset_id: UUID, request: Request, response: Response) -> dict:
+    """Import independent observations; no raw prompts, artifacts or credentials."""
+    inventory = request.app.state.inventory
+    asset = await run_in_threadpool(inventory.get, asset_id)
+    if asset is None:
+        raise HTTPException(404, "Asset not found")
+    classification = asset.ai_security
+    if (
+        asset.environment != "development" or classification.scope != "benchmark_local"
+        or classification.system_type is None
+        or not any(mode in classification.modes for mode in (Mode.WHITE_BOX, Mode.BLACK_BOX))
+    ):
+        raise HTTPException(403, "External evidence requires an authorised development benchmark asset")
+    if request.headers.get("content-type", "").split(";", 1)[0].strip().lower() != "application/json":
+        raise HTTPException(415, "External evidence requires application/json")
+    body = bytearray()
+    async for chunk in request.stream():
+        if len(body) + len(chunk) > 65536:
+            raise HTTPException(413, "External evidence exceeds the import limit")
+        body.extend(chunk)
+    try:
+        submitted = external_validator.validate_json(bytes(body))
+    except ValidationError as error:
+        raise HTTPException(422, "Invalid external evidence for a supported contract") from error
+
+    if isinstance(submitted, AgentDojoEvidence) and (
+        asset.asset_type != "agent" or classification.system_type != SystemType.AGENT
+        or classification.tools_enabled is not True or classification.deployment != "managed_api"
+        or Mode.BLACK_BOX not in classification.modes
+    ):
+        raise HTTPException(403, "AgentDojo evidence requires an authorised managed-API agent benchmark asset")
+    if isinstance(submitted, ArtifactEvidence) and (
+        asset.asset_type != "model" or classification.system_type != SystemType.ML_MODEL
+        or classification.model_artifacts is not True or classification.deployment != "local"
+    ):
+        raise HTTPException(403, "Artifact integrity requires a local ML model asset with declared artifacts")
+    if isinstance(submitted, DependencyEvidence) and classification.deployment != "local":
+        raise HTTPException(403, "Dependency evidence requires a local development asset")
+
+    results = await import_external(asset, submitted)
+    saved_results, created = [], False
+    for result in results:
+        saved_result, was_created = await run_in_threadpool(inventory.save_assessment_once, result)
+        if saved_result.evidence.external != submitted:
+            raise HTTPException(409, "This evidence run ID already has different evidence for the asset")
+        saved_results.append(saved_result)
+        created = created or was_created
+    response.status_code = 201 if created else 200
+    return {"assessments": saved_results}
 
 
 @router.post("/demo", status_code=201)

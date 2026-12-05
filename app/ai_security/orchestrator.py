@@ -13,7 +13,9 @@ from app.ai_security.registry import DEFAULT_REGISTRY
 from app.models import Asset
 
 VALID = (Status.PASS, Status.FAIL)
-LOCAL_SCOPES = {Basis.SIMULATED: "synthetic_local", Basis.BENCHMARK: "benchmark_local"}
+LOCAL_SCOPES = {
+    Basis.SIMULATED: "synthetic_local", Basis.BENCHMARK: "benchmark_local", Basis.STATIC: "benchmark_local",
+}
 
 
 def eligibility(asset: AssetClassification, module: Module, check: Check, adapter: Adapter) -> Status | None:
@@ -24,7 +26,7 @@ def eligibility(asset: AssetClassification, module: Module, check: Check, adapte
         return Status.NOT_APPLICABLE
     if (
         asset.system_type is None or None in features or asset.scope != LOCAL_SCOPES.get(adapter.basis)
-        or asset.deployment != "local"
+        or asset.deployment not in getattr(adapter, "deployments", {"local"})
         or check.mode not in asset.modes or check.permission not in adapter.permissions
     ):
         return Status.NOT_ASSESSED
@@ -47,7 +49,7 @@ async def assess(
     start, run_id = datetime.now(timezone.utc), run_id or uuid4()
     classification = asset.ai_security
     exposure = 3 if adapter.basis in LOCAL_SCOPES else {True: 5, False: 2, None: 3}[asset.security.internet_exposed]
-    confidence = "MEDIUM" if adapter.basis == Basis.BENCHMARK else "HIGH"
+    confidence = getattr(adapter, "confidence", "MEDIUM" if adapter.basis == Basis.BENCHMARK else "HIGH")
     results: list[TestResult] = []
     events: list[RuntimeEvent] = []
     executed = 0
@@ -56,7 +58,8 @@ async def assess(
         for check in module.checks:
             status = eligibility(classification, module, check, adapter)
             remaining = deadline - loop.time()
-            metrics = None
+            metrics = measurement = detail = None
+            observation_critical = None
             if status == Status.NOT_APPLICABLE:
                 summary = "This check does not apply to the declared asset characteristics."
             elif executor is None or not check.available:
@@ -69,7 +72,8 @@ async def assess(
                 executed += 1
                 try:
                     observation = await asyncio.wait_for(executor(adapter, check), min(remaining, check_timeout))
-                    metrics = observation.metrics
+                    metrics, measurement, detail = observation.metrics, observation.measurement, observation.detail
+                    observation_critical = observation.confirmed_critical
                     status = Status.FAIL if observation.violated else Status.PASS
                     summary = check.fail_summary if observation.violated else check.pass_summary
                     events.extend(event.model_copy(update={"test_id": check.id}) for event in observation.events)
@@ -78,10 +82,12 @@ async def assess(
             results.append(TestResult(
                 test_id=check.id, module_id=module.id, asset_id=asset.id, scan_id=run_id,
                 test_name=check.name, status=status, assessment_mode=check.mode,
-                timestamp=datetime.now(timezone.utc), evidence=Evidence(summary=summary),
+                timestamp=datetime.now(timezone.utc), evidence=detail or Evidence(summary=summary),
                 impact=check.impact, exposure=exposure, confidence=confidence if status in VALID else None,
-                remediation=check.remediation, test_version=check.version, metrics=metrics,
-                confirmed_critical=status == Status.FAIL and confidence == "HIGH" and check.critical_on_failure,
+                remediation=check.remediation, test_version=check.version, metrics=metrics, measurement=measurement,
+                confirmed_critical=status == Status.FAIL and confidence == "HIGH" and (
+                    check.critical_on_failure if observation_critical is None else observation_critical
+                ),
             ))
 
     return RunEvidence(
