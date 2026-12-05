@@ -46,7 +46,14 @@ class CloudJobs:
 
     def jobs(self) -> list[UUID]:
         markers = sorted(self.path.glob("*.submitted"), key=lambda path: path.stat().st_mtime, reverse=True)
-        return [UUID(marker.stem) for marker in markers]
+        identifiers = []
+        for marker in markers:
+            try:
+                identifiers.append(UUID(marker.stem))
+            except ValueError:
+                # The unified assessment service owns separate multi-suffix markers.
+                continue
+        return identifiers
 
     def worker_ready(self) -> bool:
         try:

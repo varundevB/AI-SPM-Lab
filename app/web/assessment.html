@@ -48,6 +48,24 @@
           <a id="cloud-art-result" hidden>View saved assessment</a>
         </div>
       </section>
+      <section id="unified-cloud" class="card cloud-panel" aria-labelledby="unified-title" hidden>
+        <div>
+          <h2 id="unified-title">Unified cloud assessment</h2>
+          <p id="unified-status" role="status"></p>
+          <p id="unified-budget" class="subtle"></p>
+          <div id="unified-results" class="actions"></div>
+        </div>
+        <form id="unified-form" class="actions">
+          <label>Authorised asset<select id="unified-asset" required></select></label>
+          <label>Profile<select id="unified-profile">
+            <option value="quick">Quick</option><option value="standard">Standard</option><option value="deep">Deep</option>
+          </select></label>
+          <label>Request cap<input id="unified-requests" type="number" min="1" inputmode="numeric"></label>
+          <label>Token cap<input id="unified-tokens" type="number" min="1" inputmode="numeric"></label>
+          <button type="submit" class="primary" id="unified-run">Run assessment</button>
+          <button type="button" id="unified-cancel" hidden>Cancel assessment</button>
+        </form>
+      </section>
       <section id="empty" class="card empty" aria-labelledby="empty-title" hidden>
         <h2 id="empty-title">Run a fixture assessment</h2>
         <p>Generate saved baseline and protected runs from synthetic data.</p>

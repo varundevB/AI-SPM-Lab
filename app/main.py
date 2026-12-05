@@ -16,6 +16,7 @@ from fastapi.staticfiles import StaticFiles
 
 from app.ai_security.api import router as ai_security_router
 from app.ai_security.cloud import CloudJobs, router as cloud_router
+from app.ai_security.unified import UnifiedJobs, router as unified_router
 from app.checks import AssetChecks, evaluate_asset
 from app.evaluations import FixtureRequest, evaluate_fixtures
 from app.inventory import InventoryStore
@@ -47,12 +48,15 @@ def create_app(database_path: str | Path | None = None) -> FastAPI:
         spool = os.getenv("AI_SPM_CLOUD_JOBS")
         cloud_jobs = CloudJobs(Path(spool), inventory) if spool else None
         application.state.cloud_jobs = cloud_jobs
-        collector = asyncio.create_task(cloud_jobs.monitor()) if cloud_jobs else None
+        unified_jobs = UnifiedJobs(Path(spool), inventory) if spool else None
+        application.state.unified_jobs = unified_jobs
+        collectors = [asyncio.create_task(jobs.monitor()) for jobs in (cloud_jobs, unified_jobs) if jobs]
         try:
             yield
         finally:
-            if collector:
+            for collector in collectors:
                 collector.cancel()
+            for collector in collectors:
                 with suppress(asyncio.CancelledError):
                     await collector
 
@@ -275,6 +279,7 @@ def create_app(database_path: str | Path | None = None) -> FastAPI:
 
     application.include_router(ai_security_router)
     application.include_router(cloud_router)
+    application.include_router(unified_router)
 
     web_directory = Path(__file__).with_name("web")
     application.mount("/static", StaticFiles(directory=web_directory), name="static")

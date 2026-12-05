@@ -1,0 +1,107 @@
+"""Bounded unified cloud job submission, collection and cancellation tests."""
+
+import json
+import os
+import tempfile
+import time
+import unittest
+from pathlib import Path
+from unittest import mock
+from uuid import UUID
+
+from fastapi.testclient import TestClient
+
+from app.main import create_app
+from tests.test_external_import import artifact
+
+
+class UnifiedJobsTests(unittest.TestCase):
+    def setUp(self):
+        self.spool = tempfile.TemporaryDirectory()
+        self.addCleanup(self.spool.cleanup)
+        self.environment = mock.patch.dict(os.environ, {"AI_SPM_CLOUD_JOBS": self.spool.name})
+        self.environment.start()
+        self.addCleanup(self.environment.stop)
+        self.client = self.enterContext(TestClient(create_app(Path(self.spool.name) / "db.sqlite3")))
+        self.spool_path = Path(self.spool.name)
+
+    def asset(self, **overrides):
+        security = {
+            "system_type": "ml_model", "deployment": "local", "scope": "benchmark_local",
+            "modes": ["WHITE_BOX"], "model_artifacts": True, "source_available": False,
+        }
+        security.update(overrides.pop("ai_security", {}))
+        response = self.client.post("/assets", json={
+            "name": "Unified fixture", "asset_type": "model", "owner": "QA", "ai_security": security, **overrides,
+        })
+        self.assertEqual(response.status_code, 201, response.text)
+        return response.json()["id"]
+
+    def ready(self, mode="static"):
+        (self.spool_path / f".unified-{mode}-ready").touch()
+
+    def test_profile_options_and_static_evidence_collection(self):
+        asset_id = self.asset()
+        options = self.client.get("/ai-security/unified/options").json()
+        assert options["profiles"]["deep"]["max_requests"] == 120
+        self.assertEqual(self.client.post("/ai-security/unified/jobs", json={
+            "asset_id": asset_id, "profile": "quick",
+        }).status_code, 503)
+        self.ready()
+        response = self.client.post("/ai-security/unified/jobs", json={"asset_id": asset_id, "profile": "quick"})
+        self.assertEqual(response.status_code, 202, response.text)
+        job_id = response.json()["id"]
+        spec = json.loads((self.spool_path / f"{job_id}.unified-spec.json").read_text())
+        self.assertEqual(spec["tasks"], ["artifact-integrity"])
+        self.assertNotIn("secret", json.dumps(spec).lower())
+        (self.spool_path / f"{job_id}.unified.result.json").write_text(json.dumps({
+            "schema": "ai-spm-unified-result", "version": "1", "job_id": job_id,
+            "status": "COMPLETED", "evidence": [artifact()], "errors": [],
+        }))
+        for _ in range(40):
+            state = self.client.get(f"/ai-security/unified/jobs/{job_id}").json()
+            if state["status"] != "saving":
+                break
+            time.sleep(0.05)
+        self.assertEqual(state["status"], "complete", state)
+        self.assertEqual(len(state["assessment_ids"]), 2)
+        latest = self.client.get("/ai-security/unified/jobs/latest").json()
+        self.assertTrue(latest["worker_ready"]["static"])
+        self.assertEqual(latest["latest"]["id"], job_id)
+        for assessment_id in state["assessment_ids"]:
+            self.assertEqual(self.client.get(f"/ai-security/assessments/{assessment_id}").status_code, 200)
+
+    def test_cancellation_and_bounded_budget(self):
+        asset_id = self.asset()
+        self.ready()
+        response = self.client.post("/ai-security/unified/jobs", json={
+            "asset_id": asset_id, "profile": "quick", "max_requests": 21,
+        })
+        self.assertEqual(response.status_code, 422, response.text)
+        response = self.client.post("/ai-security/unified/jobs", json={"asset_id": asset_id, "profile": "quick"})
+        job_id = response.json()["id"]
+        cancelled = self.client.delete(f"/ai-security/unified/jobs/{job_id}")
+        self.assertEqual(cancelled.json()["status"], "cancelled")
+        self.assertTrue((self.spool_path / f"{job_id}.cancel").exists())
+
+    def test_agent_plan_uses_registered_target_not_client_configuration(self):
+        asset_id = self.asset(
+            name="Agent benchmark", asset_type="agent", provider="Nebius Token Factory", model_name="approved/model",
+            ai_security={"system_type": "agent", "deployment": "managed_api", "tools_enabled": True,
+                         "model_artifacts": False, "source_available": True,
+                         "modes": ["BLACK_BOX", "GREY_BOX", "WHITE_BOX"]},
+        )
+        self.ready("inference")
+        response = self.client.post("/ai-security/unified/jobs", json={"asset_id": asset_id, "profile": "standard"})
+        self.assertEqual(response.status_code, 202, response.text)
+        job_id = response.json()["id"]
+        spec = json.loads((self.spool_path / f"{job_id}.unified-spec.json").read_text())
+        self.assertEqual(spec["model"], "approved/model")
+        self.assertEqual(spec["execution"], "inference")
+        self.assertEqual(spec["scenarios"], 2)
+        self.assertEqual(spec["max_requests"], 50)
+        self.assertEqual(spec["tasks"], ["agentdojo", "output-security"])
+
+
+if __name__ == "__main__":
+    unittest.main()
