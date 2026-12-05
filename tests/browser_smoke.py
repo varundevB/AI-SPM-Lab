@@ -110,6 +110,36 @@ class DashboardBrowserTests(unittest.TestCase):
         expect(results.locator("p").filter(has_text="Perturbed accuracy")).to_be_visible()
         expect(page.locator("#ai-comparison")).to_be_visible()
 
+    def test_assessment_workspace_evidence_retest_and_export(self):
+        page = self.page
+        page.goto(self.url + "/assessment")
+        page.get_by_role("button", name="Run e-commerce demo").first.click()
+        expect(page.get_by_text("Assessment comparison", exact=True)).to_be_visible()
+        expect(page.get_by_text("Simulated assessment", exact=True)).to_be_visible()
+        self.assertEqual(page.locator("#vulnerability-rows tr").count(), 8)
+        page.get_by_role("button", name="Vulnerability assessment").click()
+        page.get_by_role("button", name="Sensitive data leakage", exact=False).click()
+        evidence = page.locator("#module-detail")
+        expect(evidence.get_by_text("Redacted check evidence")).to_be_visible()
+        expect(evidence.get_by_role("heading", name="Sensitive data leakage")).to_be_visible()
+        page.get_by_role("button", name="Run history", exact=True).click()
+        protected = page.locator("#history").input_value()
+        baseline = page.locator("#baseline option").nth(1).get_attribute("value")
+        page.locator("#history").select_option(baseline)
+        expect(page.get_by_text("Baseline profile", exact=False)).to_be_visible()
+        page.get_by_role("button", name="Findings & remediation").click()
+        expect(page.locator("#findings-list").get_by_text("Confirmed critical").first).to_be_visible()
+        page.get_by_role("button", name="Run history", exact=True).click()
+        page.locator("#history").select_option(protected)
+        expect(page.get_by_text("Protected profile", exact=False)).to_be_visible()
+        page.get_by_role("button", name="Re-run assessment").click()
+        expect(page).not_to_have_url(f"{self.url}/assessment?run={protected}")
+        with page.expect_download() as downloaded:
+            page.get_by_role("button", name="Export JSON").click()
+        self.assertTrue(downloaded.value.suggested_filename.endswith(".json"))
+        page.set_viewport_size({"width": 390, "height": 844})
+        self.assertTrue(page.evaluate("document.documentElement.scrollWidth <= window.innerWidth"))
+
     def test_inventory_checks_saved_findings_downloads_and_retained_history(self):
         page = self.page
         page.goto(self.url)

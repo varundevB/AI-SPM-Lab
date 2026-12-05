@@ -254,10 +254,9 @@ def create_app(database_path: str | Path | None = None) -> FastAPI:
     web_directory = Path(__file__).with_name("web")
     application.mount("/static", StaticFiles(directory=web_directory), name="static")
 
-    @application.get("/", include_in_schema=False)
-    def dashboard() -> FileResponse:
+    def dashboard_page(filename: str) -> FileResponse:
         return FileResponse(
-            web_directory / "index.html",
+            web_directory / filename,
             headers={
                 "Content-Security-Policy": "default-src 'self'; script-src 'self'; style-src 'self'; "
                 "connect-src 'self'; img-src 'self' data:; object-src 'none'; "
@@ -265,6 +264,14 @@ def create_app(database_path: str | Path | None = None) -> FastAPI:
                 "X-Content-Type-Options": "nosniff", "Cache-Control": "no-store",
             },
         )
+
+    @application.get("/", include_in_schema=False)
+    def dashboard() -> FileResponse:
+        return dashboard_page("index.html")
+
+    @application.get("/assessment", include_in_schema=False)
+    def assessment_dashboard() -> FileResponse:
+        return dashboard_page("assessment.html")
 
     return application
 

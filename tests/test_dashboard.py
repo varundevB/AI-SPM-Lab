@@ -19,7 +19,12 @@ class DashboardTests(unittest.TestCase):
                 self.assertIn("script-src 'self'", response.headers["content-security-policy"])
                 self.assertNotIn("unsafe-inline", response.headers["content-security-policy"])
                 self.assertEqual(response.headers["x-content-type-options"], "nosniff")
-                for path in ("/static/dashboard.js", "/static/dashboard.css"):
+                assessment = client.get("/assessment")
+                self.assertEqual(assessment.status_code, 200)
+                self.assertIn("Vulnerability assessment", assessment.text)
+                self.assertEqual(assessment.headers["content-security-policy"], response.headers["content-security-policy"])
+                for path in ("/static/dashboard.js", "/static/dashboard.css",
+                             "/static/assessment.js", "/static/assessment.css"):
                     self.assertEqual(client.get(path).status_code, 200)
                 self.assertEqual(client.get("/assets").json(), [])
                 self.assertEqual(client.get("/scans").json(), [])

@@ -1,0 +1,143 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light">
+  <title>AI Security Assessment · AI-SPM</title>
+  <link rel="icon" href="/static/icon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/static/assessment.css">
+  <script src="/static/assessment.js" defer></script>
+</head>
+<body>
+  <a class="skip" href="#assessment-main">Skip to assessment</a>
+  <aside class="rail">
+    <a class="brand" href="/">
+      <span class="brand-mark" aria-hidden="true">✦</span>
+      <span><strong>AI-SPM</strong><small>AI Security &amp; Posture<br>Management</small></span>
+    </a>
+    <nav aria-label="Workspace">
+      <a href="/assessment" aria-current="page"><span aria-hidden="true">⊞</span> Assessment</a>
+      <a href="/#inventory"><span aria-hidden="true">▤</span> AI inventory</a>
+      <a href="/#history"><span aria-hidden="true">◷</span> Configuration scans</a>
+      <a href="/#lab"><span aria-hidden="true">◇</span> Test lab</a>
+      <a href="/docs"><span aria-hidden="true">↗</span> API docs</a>
+    </nav>
+    <div class="rail-footer"><span class="local-dot"></span> Local workspace</div>
+  </aside>
+
+  <div class="workspace">
+    <header class="topbar">
+      <div>
+        <h1>AI Security Assessment</h1>
+        <p>Assessments <span aria-hidden="true">›</span> <span id="breadcrumb">Overview</span></p>
+      </div>
+      <span id="basis" class="pill neutral" hidden></span>
+    </header>
+
+    <main id="assessment-main">
+      <p class="notice" id="notice" role="status" hidden></p>
+      <section id="empty" class="card empty" aria-labelledby="empty-title" hidden>
+        <h2 id="empty-title">Run a fixture assessment</h2>
+        <p>Generate saved baseline and protected runs from synthetic data.</p>
+        <div class="actions">
+          <button type="button" class="primary" data-demo="/ai-security/demo">Run e-commerce demo</button>
+          <button type="button" data-demo="/ai-security/demo/model">Run model demo</button>
+        </div>
+      </section>
+
+      <div id="assessment" hidden>
+        <div class="asset-header">
+          <div class="asset-identity">
+            <span class="asset-mark" aria-hidden="true">◇</span>
+            <div>
+              <div class="title-row"><h2 id="asset-name"></h2><span id="score-status" class="pill neutral"></span></div>
+              <p id="asset-meta"></p>
+            </div>
+          </div>
+          <div class="asset-actions">
+            <div class="last-run"><span>Run completed</span><strong id="run-time"></strong></div>
+            <div class="actions">
+              <button type="button" id="history-button"><span aria-hidden="true">◷</span> Run history</button>
+              <button type="button" id="export-button"><span aria-hidden="true">↓</span> Export JSON</button>
+              <button type="button" id="rerun-button" class="primary"><span aria-hidden="true">▷</span> Re-run assessment</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="overview">
+          <section class="card risk-card" aria-labelledby="risk-title">
+            <h2 id="risk-title">Overall AI application risk</h2>
+            <div class="risk-body">
+              <div class="gauge" id="gauge">
+                <div class="gauge-ring" aria-hidden="true"></div>
+                <div class="gauge-label"><strong id="risk-value"></strong><span id="risk-unit"> / 100</span></div>
+                <span id="risk-band" class="pill neutral"></span>
+              </div>
+              <div class="risk-copy">
+                <strong id="posture"></strong>
+                <p id="score-explainer"></p>
+              </div>
+            </div>
+          </section>
+          <section class="card metrics" aria-label="Assessment overview">
+            <div class="metric critical"><span class="metric-icon" aria-hidden="true">!</span><div><strong id="metric-critical"></strong><span>Critical findings</span></div></div>
+            <div class="metric elevated"><span class="metric-icon" aria-hidden="true">△</span><div><strong id="metric-elevated"></strong><span>High risk or above</span></div></div>
+            <div class="metric coverage"><span class="metric-icon" aria-hidden="true">◈</span><div><strong id="metric-coverage"></strong><span>Weighted coverage</span></div></div>
+            <div class="metric assessed"><span class="metric-icon" aria-hidden="true">▤</span><div><strong id="metric-assessed"></strong><span>Groups assessed</span></div></div>
+          </section>
+        </div>
+
+        <nav class="tabs" aria-label="Assessment views">
+          <button type="button" data-view="vulnerabilities" aria-pressed="true"><span aria-hidden="true">◇</span> Vulnerability assessment</button>
+          <button type="button" data-view="history" aria-pressed="false"><span aria-hidden="true">◷</span> Run history &amp; retest</button>
+          <button type="button" data-view="findings" aria-pressed="false"><span aria-hidden="true">⚑</span> Findings &amp; remediation</button>
+          <button type="button" data-view="runtime" aria-pressed="false"><span aria-hidden="true">▤</span> Runtime decisions</button>
+        </nav>
+
+        <div id="view-vulnerabilities" class="results-grid">
+          <section class="card results" aria-labelledby="results-title">
+            <div class="section-heading">
+              <h2 id="results-title">Vulnerability results</h2>
+              <p>Select a group to review its observed checks and evidence.</p>
+            </div>
+            <div class="table-wrap">
+              <table>
+                <thead><tr><th scope="col">Vulnerability area</th><th scope="col">Risk level</th><th scope="col" colspan="2">Risk score</th></tr></thead>
+                <tbody id="vulnerability-rows"></tbody>
+              </table>
+            </div>
+          </section>
+          <section id="module-detail" class="card detail" aria-labelledby="detail-title"></section>
+        </div>
+
+        <section id="view-history" class="card view-panel" aria-labelledby="history-title" hidden>
+          <div class="section-heading">
+            <h2 id="history-title">Saved assessments</h2>
+            <p>Choose a run to inspect its evidence or compare it against another run for the same asset.</p>
+          </div>
+          <div class="history-controls">
+            <label>Assessment<select id="history"></select></label>
+            <label>Comparison run<select id="baseline"></select></label>
+            <button type="button" id="compare-button" disabled>Compare runs</button>
+          </div>
+          <div id="comparison" class="comparison" hidden></div>
+          <div class="actions demo-actions">
+            <button type="button" data-demo="/ai-security/demo">Run e-commerce demo</button>
+            <button type="button" data-demo="/ai-security/demo/model">Run model demo</button>
+          </div>
+        </section>
+
+        <section id="view-findings" class="card view-panel" aria-labelledby="findings-title" hidden>
+          <div class="section-heading"><h2 id="findings-title">Findings &amp; remediation</h2></div>
+          <div id="findings-list" class="record-list"></div>
+        </section>
+        <section id="view-runtime" class="card view-panel" aria-labelledby="runtime-title" hidden>
+          <div class="section-heading"><h2 id="runtime-title">Runtime decisions</h2><p>Structured decisions from the selected run.</p></div>
+          <div id="runtime-list" class="record-list"></div>
+        </section>
+      </div>
+    </main>
+  </div>
+</body>
+</html>

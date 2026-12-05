@@ -61,7 +61,9 @@ output contract](docs/demo.md), including incomplete-run handling.
 
 ## AI application security
 
-Open **AI Security** in the dashboard and select **Run e-commerce demo**.
+Open **AI Security** in the workspace navigation to view the assessment dashboard.
+With an empty history, select **Run e-commerce demo**. You can also launch
+either demo from **Run history & retest**.
 The fictional assistant runs the same policy, leakage and tool checks before
 and after protection. Both results are saved and labelled **SIMULATED**.
 Expand a vulnerability group for check evidence and remediation. The
