@@ -17,7 +17,7 @@ from pydantic import BaseModel, ConfigDict, Field, TypeAdapter, ValidationError
 
 from app.ai_security.benchmark import import_benchmark
 from app.ai_security.benchmark_contract import BenchmarkEvidence
-from app.ai_security.external_contract import ExternalEvidence
+from app.ai_security.observation_contract import ObservationEvidence
 from app.ai_security.external_import import import_external
 from app.ai_security.contracts import Mode, SystemType
 from app.inventory import InventoryStore
@@ -25,7 +25,7 @@ from app.models import Asset
 
 router = APIRouter(prefix="/ai-security/unified", tags=["Unified assessments"])
 logger = logging.getLogger(__name__)
-external_validator = TypeAdapter(ExternalEvidence)
+external_validator = TypeAdapter(ObservationEvidence)
 ACTIVE = {"queued", "running", "saving"}
 PROFILES = {
     "quick": {"timeout_seconds": 600, "max_requests": 20, "max_total_tokens": 50000, "scenarios": 1},
@@ -66,7 +66,10 @@ def plan(asset: Asset, profile: str) -> dict | None:
         and Mode.GREY_BOX in classification.modes
     ):
         tasks.append("output-security")
-    if classification.training_data is True or classification.rag_enabled is True:
+    if (
+        (classification.training_data is True and Mode.WHITE_BOX in classification.modes)
+        or (classification.rag_enabled is True and Mode.GREY_BOX in classification.modes)
+    ):
         tasks.append("data-integrity")
     if (
         asset.asset_type == "model" and classification.system_type == SystemType.ML_MODEL
@@ -76,7 +79,7 @@ def plan(asset: Asset, profile: str) -> dict | None:
             tasks.append("dependency-security")
             execution = "inference"
         if classification.model_artifacts is True:
-            tasks.append("artifact-integrity")
+            tasks.extend(("artifact-integrity", "model-artifact-safety"))
     return {"tasks": tasks, "execution": execution, "model": asset.model_name} if tasks else None
 
 

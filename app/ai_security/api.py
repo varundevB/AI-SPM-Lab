@@ -13,6 +13,8 @@ from app.ai_security.contracts import (
     AssessmentRequest, Mode, Module, Profile, RuntimeEvent, Status, SystemType, TestResult,
 )
 from app.ai_security.external_contract import AgentDojoEvidence, ArtifactEvidence, DependencyEvidence, ExternalEvidence
+from app.ai_security.observation_contract import ObservationEvidence
+from app.ai_security.phase3_contract import ArtifactSafetyEvidence, DataEvidence, OutputEvidence
 from app.ai_security.external_import import import_external
 from app.ai_security.local_model import LocalModelAdapter, model_demo_asset
 from app.ai_security.orchestrator import assess
@@ -23,7 +25,7 @@ from app.ai_security.storage import Assessment, AssessmentSummary
 from app.models import Asset
 
 router = APIRouter(prefix="/ai-security", tags=["AI application security"])
-external_validator = TypeAdapter(ExternalEvidence)
+external_validator = TypeAdapter(ObservationEvidence)
 
 
 def saved(request: Request, assessment_id: UUID) -> Assessment:
@@ -177,6 +179,26 @@ async def ingest_external(asset_id: UUID, request: Request, response: Response) 
         or Mode.BLACK_BOX not in classification.modes
     ):
         raise HTTPException(403, "AgentDojo evidence requires an authorised managed-API agent benchmark asset")
+    if isinstance(submitted, OutputEvidence) and (
+        classification.system_type not in {
+            SystemType.CHATBOT, SystemType.LLM_APPLICATION, SystemType.RAG_APPLICATION,
+            SystemType.AGENT, SystemType.THIRD_PARTY_API,
+        } or classification.deployment != "local"
+        or classification.sensitive_data is not True or Mode.GREY_BOX not in classification.modes
+    ):
+        raise HTTPException(403, "Output evidence requires an authorised language application with sensitive fixtures")
+    if isinstance(submitted, DataEvidence) and (
+        classification.deployment != "local"
+        or (classification.training_data is not True and classification.rag_enabled is not True)
+        or (classification.training_data is True and Mode.WHITE_BOX not in classification.modes)
+        or (classification.rag_enabled is True and Mode.GREY_BOX not in classification.modes)
+    ):
+        raise HTTPException(403, "Data-integrity evidence requires declared training data or RAG fixtures")
+    if isinstance(submitted, ArtifactSafetyEvidence) and (
+        asset.asset_type != "model" or classification.system_type != SystemType.ML_MODEL
+        or classification.model_artifacts is not True or classification.deployment != "local"
+    ):
+        raise HTTPException(403, "Artifact safety requires a local ML model asset with declared artifacts")
     if isinstance(submitted, ArtifactEvidence) and (
         asset.asset_type != "model" or classification.system_type != SystemType.ML_MODEL
         or classification.model_artifacts is not True or classification.deployment != "local"

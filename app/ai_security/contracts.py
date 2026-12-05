@@ -9,7 +9,7 @@ from uuid import UUID
 from pydantic import BaseModel, ConfigDict, Field
 
 from app.ai_security.benchmark_contract import BenchmarkEvidence
-from app.ai_security.external_contract import ExternalEvidence
+from app.ai_security.observation_contract import ObservationEvidence
 
 Feature = Literal["rag_enabled", "tools_enabled", "sensitive_data", "model_artifacts", "source_available", "training_data"]
 Rating = Annotated[int, Field(ge=1, le=5)]
@@ -199,7 +199,7 @@ class RunEvidence(BaseModel):
     results: tuple[TestResult, ...]
     events: tuple[RuntimeEvent, ...] = ()
     benchmark: BenchmarkEvidence | None = None
-    external: ExternalEvidence | None = None
+    external: ObservationEvidence | None = None
 
 
 ModuleExecutor = Callable[[Adapter, Check], Awaitable[Observation]]

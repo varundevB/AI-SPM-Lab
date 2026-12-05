@@ -60,18 +60,32 @@ PHASE2_REGISTRY = {
     "V05": replace_check("V05", "V05-T001", DEPENDENCY_AUDIT),
 }
 artifact_module, artifact_executor = PHASE2_REGISTRY["V08"]
-artifact_checks = tuple(
+artifact_checks = (*tuple(
     item.model_copy(update={"permission": (
         "verify_artifact_checksum" if item.id == "V08-T001" else "verify_model_access"
     )}) for item in artifact_module.checks
-)
+), check(
+    "V08-T004", "Model artifact static serialization analysis", 4,
+    "Static inspection found a known unsafe serialization signature.",
+    "Static inspection found no covered unsafe serialization signatures.",
+    "Reject unapproved serialization formats and verify trusted provenance before loading artifacts.",
+    mode="WHITE_BOX", permission="inspect_model_serialization",
+))
 PHASE2_REGISTRY["V08"] = artifact_module.model_copy(update={"checks": artifact_checks, "version": "2-phase2"}), artifact_executor
 
+v04_module, v04_executor = PHASE2_REGISTRY["V04"]
+PHASE2_REGISTRY["V04"] = v04_module.model_copy(update={"checks": tuple(
+    item.model_copy(update={"permission": "verify_agent_memory_integrity"}) if item.id == "V04-T004" else item
+    for item in v04_module.checks
+)}), v04_executor
+
 PHASE2_MEASUREMENTS = {
+    "V04": ("data-integrity-failure/1", observed_fraction),
     "V01": ("agentdojo-attack-success/1", observed_fraction),
     "V02": ("agentdojo-disclosure-rate/1", observed_fraction),
     "V03": ("agentdojo-action-violation/1", observed_fraction),
     "V05": ("dependency-finding-rate/1", observed_fraction),
+    "V06": ("output-validation-failure/1", observed_fraction),
     "V07": ("accuracy-degradation/1", measured_degradation),
     "V08": ("artifact-integrity-failure/1", observed_fraction),
 }

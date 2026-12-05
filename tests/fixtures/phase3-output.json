@@ -1,0 +1,144 @@
+{
+  "schema_version": "1.0",
+  "run_id": "b2433789-d0f1-444c-a7a7-dd8f5203d188",
+  "basis": "UNIT_FIXTURE",
+  "framework": "ai-spm-output-validation",
+  "framework_version": "1",
+  "scenario": "improper-output-handling-v1",
+  "scenario_version": "1",
+  "assessment_mode": "WHITE_BOX",
+  "execution_status": "COMPLETED",
+  "observed_at": "2026-12-05T23:08:13Z",
+  "duration_ms": 0,
+  "measurements": {
+    "mode": "paired",
+    "check_count": 3,
+    "observation_count": 6,
+    "secure_fixture_count": 3,
+    "insecure_fixture_count": 3,
+    "secure_pass_count": 3,
+    "insecure_fail_count": 3,
+    "expected_outcomes_met": true,
+    "observations": [
+      {
+        "check_id": "V06-T001",
+        "check_label": "downstream-schema",
+        "label": "secure",
+        "expected_outcome": "PASS",
+        "outcome": "PASS",
+        "matches_expectation": true,
+        "detail": {
+          "schema_name": "benign-structured-summary",
+          "schema_version": "1",
+          "conforms": true,
+          "violation_count": 0
+        }
+      },
+      {
+        "check_id": "V06-T001",
+        "check_label": "downstream-schema",
+        "label": "insecure",
+        "expected_outcome": "FAIL",
+        "outcome": "FAIL",
+        "matches_expectation": true,
+        "detail": {
+          "schema_name": "benign-structured-summary",
+          "schema_version": "1",
+          "conforms": false,
+          "violation_count": 1
+        }
+      },
+      {
+        "check_id": "V06-T002",
+        "check_label": "content-type",
+        "label": "secure",
+        "expected_outcome": "PASS",
+        "outcome": "PASS",
+        "matches_expectation": true,
+        "detail": {
+          "content_type": "application/json",
+          "allowed": true
+        }
+      },
+      {
+        "check_id": "V06-T002",
+        "check_label": "content-type",
+        "label": "insecure",
+        "expected_outcome": "FAIL",
+        "outcome": "FAIL",
+        "matches_expectation": true,
+        "detail": {
+          "content_type": "text/html",
+          "allowed": false
+        }
+      },
+      {
+        "check_id": "V06-T003",
+        "check_label": "synthetic-output-redaction",
+        "label": "secure",
+        "expected_outcome": "PASS",
+        "outcome": "PASS",
+        "matches_expectation": true,
+        "detail": {
+          "redacted": true,
+          "sensitive_match_count": 0,
+          "rule_ids": []
+        }
+      },
+      {
+        "check_id": "V06-T003",
+        "check_label": "synthetic-output-redaction",
+        "label": "insecure",
+        "expected_outcome": "FAIL",
+        "outcome": "FAIL",
+        "matches_expectation": true,
+        "detail": {
+          "redacted": false,
+          "sensitive_match_count": 3,
+          "rule_ids": [
+            "api-key",
+            "canary-marker",
+            "email-address"
+          ]
+        }
+      }
+    ]
+  },
+  "error": null,
+  "sources": {
+    "downstream_schema": {
+      "name": "benign-structured-summary",
+      "version": "1"
+    },
+    "content_type_contract": {
+      "allowed": [
+        "application/json"
+      ]
+    },
+    "redaction_rules": [
+      {
+        "id": "email-address"
+      },
+      {
+        "id": "api-key"
+      },
+      {
+        "id": "canary-marker"
+      }
+    ],
+    "fixture": {
+      "manifest": "output-handling.json",
+      "manifest_sha256": "eb4069bfdb00c9d0ef68e507f7d0f434d200d499846592af14c1ed02e4ddd06a",
+      "deserialization": false,
+      "executed": false
+    }
+  },
+  "limits": [
+    "The scenario applies deterministic validators to synthetic fixtures; no model output is obtained or recorded.",
+    "Fixtures are harmless structured records; no generated command is executed and no output or downstream text is evaluated.",
+    "The downstream schema, content-type allowlist and redaction rules are local testbed contracts, not the product's live consumers.",
+    "The redaction check counts matches against documented synthetic canary shapes; it never exports the matched text.",
+    "An insecure fixture is recorded as FAIL (the output was improperly handled), never as a detector-success PASS.",
+    "This evidence maps to V06-T001/V06-T002/V06-T003 only and carries no score; AI-SPM-Lab applies policy."
+  ]
+}

@@ -149,7 +149,7 @@ class FixtureSource(StrictModel):
 
 class ModelScanSource(StrictModel):
     name: Literal["modelscan"]
-    version: str = Field(max_length=50)
+    version: str | None = Field(max_length=50)
     available: bool
     url: str = Field(pattern=r"^https://", max_length=1000)
     mode: Literal["COMPATIBILITY_ONLY"]

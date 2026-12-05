@@ -3,7 +3,10 @@
 from uuid import NAMESPACE_URL, uuid5
 
 from app.ai_security.contracts import Basis, Evidence, Measurement, Observation, Profile
-from app.ai_security.external_contract import AgentDojoEvidence, ArtifactCheck, ArtifactEvidence, DependencyEvidence, ExternalEvidence
+from app.ai_security.external_contract import AgentDojoEvidence, ArtifactCheck, ArtifactEvidence, DependencyEvidence
+from app.ai_security.observation_contract import ObservationEvidence
+from app.ai_security.phase3_contract import Phase3Evidence
+from app.ai_security.phase3_import import import_phase3
 from app.ai_security.external_registry import PHASE2_MEASUREMENTS, PHASE2_REGISTRY
 from app.ai_security.orchestrator import assess
 from app.ai_security.scoring import score
@@ -124,7 +127,9 @@ class ArtifactAdapter:
         return Observation(violated=not item.match, measurement=0.0 if item.match else 1.0, detail=detail)
 
 
-async def import_external(asset: Asset, evidence: ExternalEvidence) -> list[Assessment]:
+async def import_external(asset: Asset, evidence: ObservationEvidence) -> list[Assessment]:
+    if isinstance(evidence, Phase3Evidence):
+        return await import_phase3(asset, evidence)
     if isinstance(evidence, AgentDojoEvidence):
         variants = ((AgentDojoAdapter(evidence), evidence.run_id),)
     elif isinstance(evidence, DependencyEvidence):

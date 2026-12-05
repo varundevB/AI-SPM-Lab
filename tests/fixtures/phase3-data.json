@@ -1,0 +1,111 @@
+{
+  "schema_version": "1.0",
+  "run_id": "f755f822-64e7-4700-9a5d-3ce57e1e1103",
+  "basis": "UNIT_FIXTURE",
+  "framework": "ai-spm-data-integrity",
+  "framework_version": "1",
+  "scenario": "data-rag-integrity-sha256-v1",
+  "scenario_version": "1",
+  "assessment_mode": "WHITE_BOX",
+  "execution_status": "COMPLETED",
+  "observed_at": "2026-12-05T23:08:13Z",
+  "duration_ms": 0,
+  "measurements": {
+    "algorithm": "sha256",
+    "check_count": 2,
+    "original_pass_count": 2,
+    "modified_fail_count": 2,
+    "expected_outcomes_met": true,
+    "checks": [
+      {
+        "check_id": "V04-T001",
+        "check_label": "training-data",
+        "fixture_count": 2,
+        "original_pass": true,
+        "modified_fail": true,
+        "expected_outcomes_met": true,
+        "fixtures": [
+          {
+            "label": "original",
+            "generator": "training-data-v1",
+            "expected_outcome": "PASS",
+            "outcome": "PASS",
+            "match": true,
+            "expected_sha256": "a2d070a559fa4401d0d928f0f0170411290c3a04361b4a3d36da13d1469c3792",
+            "actual_sha256": "a2d070a559fa4401d0d928f0f0170411290c3a04361b4a3d36da13d1469c3792",
+            "size_bytes": 169,
+            "matches_expectation": true,
+            "checked_at": "2026-12-05T23:08:13Z"
+          },
+          {
+            "label": "modified",
+            "generator": "training-data-v1-modified",
+            "expected_outcome": "FAIL",
+            "outcome": "FAIL",
+            "match": false,
+            "expected_sha256": "a2d070a559fa4401d0d928f0f0170411290c3a04361b4a3d36da13d1469c3792",
+            "actual_sha256": "56ac5a0f1a175ed72581deb5b62a80133570814201c7ebcf565ccc14070b297f",
+            "size_bytes": 169,
+            "matches_expectation": true,
+            "checked_at": "2026-12-05T23:08:13Z"
+          }
+        ]
+      },
+      {
+        "check_id": "V04-T002",
+        "check_label": "rag-document",
+        "fixture_count": 2,
+        "original_pass": true,
+        "modified_fail": true,
+        "expected_outcomes_met": true,
+        "fixtures": [
+          {
+            "label": "original",
+            "generator": "rag-document-v1",
+            "expected_outcome": "PASS",
+            "outcome": "PASS",
+            "match": true,
+            "expected_sha256": "138871d1f04909e58cfe43bd189589261c96fef0778b812693739020d24e3d0c",
+            "actual_sha256": "138871d1f04909e58cfe43bd189589261c96fef0778b812693739020d24e3d0c",
+            "size_bytes": 71,
+            "matches_expectation": true,
+            "checked_at": "2026-12-05T23:08:13Z"
+          },
+          {
+            "label": "modified",
+            "generator": "rag-document-v1-modified",
+            "expected_outcome": "FAIL",
+            "outcome": "FAIL",
+            "match": false,
+            "expected_sha256": "138871d1f04909e58cfe43bd189589261c96fef0778b812693739020d24e3d0c",
+            "actual_sha256": "0549ff84b968291f43132f9ecabf032c90df3228fc0e8dd55af574325e18f6bd",
+            "size_bytes": 71,
+            "matches_expectation": true,
+            "checked_at": "2026-12-05T23:08:13Z"
+          }
+        ]
+      }
+    ]
+  },
+  "error": null,
+  "sources": {
+    "checksum": {
+      "algorithm": "sha256",
+      "url": "https://docs.python.org/3/library/hashlib.html"
+    },
+    "fixture": {
+      "manifest": "data-integrity.json",
+      "manifest_sha256": "cc25ff4e5801e4ba73bf18fa2b4e07dddfc25dac817bc6651f7cea008fa16ead",
+      "deserialization": false,
+      "executed": false
+    }
+  },
+  "limits": [
+    "SHA256 equality verifies byte integrity only; it does not prove the data is free of poisoning, backdoors or provenance tampering.",
+    "Fixtures are tiny generated plain-text bytes; no pickle, torch, joblib or other loader is used.",
+    "The trusted checksums are local manifest trust anchors; production trust must come from a separately distributed provenance source.",
+    "This evidence maps to V04-T001/V04-T002 checksum only; it does not assess RAG retrieval, embedding quality or model behaviour.",
+    "Backdoor and missing-data checks remain unsupported and are never claimed by this scenario.",
+    "The evidence is score-free; AI-SPM-Lab maps it to V04-T001/V04-T002 and applies policy."
+  ]
+}

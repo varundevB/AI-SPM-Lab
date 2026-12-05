@@ -1,0 +1,87 @@
+{
+  "schema_version": "1.0",
+  "run_id": "a0920377-552a-4db8-a808-f546f9571cc7",
+  "basis": "UNIT_FIXTURE",
+  "framework": "ai-spm-model-artifact-safety",
+  "framework_version": "1",
+  "scenario": "model-artifact-static-analysis-v1",
+  "scenario_version": "1",
+  "assessment_mode": "WHITE_BOX",
+  "execution_status": "COMPLETED",
+  "observed_at": "2026-12-05T23:08:13Z",
+  "duration_ms": 0,
+  "measurements": {
+    "algorithm": "sha256",
+    "fixture_count": 2,
+    "clean_pass": true,
+    "unsafe_marker_fail": true,
+    "expected_outcomes_met": true,
+    "checks": [
+      {
+        "label": "clean",
+        "generator": "clean-artifact-v1",
+        "expected_outcome": "PASS",
+        "outcome": "PASS",
+        "safe": true,
+        "unsafe_signatures": [],
+        "expected_sha256": "59a0c7089842710b9d867788993b7c3ac8944f306a568e1112aa5031dad5ddfc",
+        "actual_sha256": "59a0c7089842710b9d867788993b7c3ac8944f306a568e1112aa5031dad5ddfc",
+        "size_bytes": 83,
+        "matches_expectation": true,
+        "checked_at": "2026-12-05T23:08:13Z"
+      },
+      {
+        "label": "unsafe-marker",
+        "generator": "unsafe-marker-v1",
+        "expected_outcome": "FAIL",
+        "outcome": "FAIL",
+        "safe": false,
+        "unsafe_signatures": [
+          "pickle-protocol-5"
+        ],
+        "expected_sha256": "59a0c7089842710b9d867788993b7c3ac8944f306a568e1112aa5031dad5ddfc",
+        "actual_sha256": "6a3efccc7b65a532375538e7cd6144ee337684ff46174397a2775261741c2cfc",
+        "size_bytes": 85,
+        "matches_expectation": true,
+        "checked_at": "2026-12-05T23:08:13Z"
+      }
+    ]
+  },
+  "error": null,
+  "sources": {
+    "checksum": {
+      "algorithm": "sha256",
+      "url": "https://docs.python.org/3/library/hashlib.html"
+    },
+    "static_analysis": {
+      "signatures": [
+        "pickle-protocol-2",
+        "pickle-protocol-3",
+        "pickle-protocol-4",
+        "pickle-protocol-5"
+      ]
+    },
+    "fixture": {
+      "manifest": "model-artifact-safety.json",
+      "manifest_sha256": "d7524c46b879efe722c0ffed117b785250ded5a64084131d081bc12fbc58338e",
+      "trust_origin": "Generated harmless controlled plain-text artifact bytes recorded independently in this manifest before any comparison.",
+      "deserialization": false
+    },
+    "modelscan": {
+      "name": "modelscan",
+      "version": null,
+      "available": false,
+      "url": "https://github.com/protectai/modelscan",
+      "mode": "COMPATIBILITY_ONLY",
+      "scanned_artifacts": 0
+    }
+  },
+  "limits": [
+    "Static analysis inspects leading bytes for a fixed set of known unsafe serialization signatures; it never deserializes the artifact.",
+    "Detection is not a verdict on theft, backdoors or the absence of all unsafe formats.",
+    "The trusted checksum is a local manifest value; production trust must come from a separately distributed provenance source.",
+    "ModelScan compatibility is metadata-only; ModelScan was not executed and no artifact was scanned.",
+    "This evidence maps to V08-T001 model-artifact safety and complements the existing SHA256 checksum; it does not replace or expand that scope.",
+    "The evidence is score-free; AI-SPM-Lab maps it to V08-T001 and applies policy."
+  ]
+}

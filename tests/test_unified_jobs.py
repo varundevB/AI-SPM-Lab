@@ -52,7 +52,7 @@ class UnifiedJobsTests(unittest.TestCase):
         self.assertEqual(response.status_code, 202, response.text)
         job_id = response.json()["id"]
         spec = json.loads((self.spool_path / f"{job_id}.unified-spec.json").read_text())
-        self.assertEqual(spec["tasks"], ["artifact-integrity"])
+        self.assertEqual(spec["tasks"], ["artifact-integrity", "model-artifact-safety"])
         self.assertNotIn("secret", json.dumps(spec).lower())
         (self.spool_path / f"{job_id}.unified.result.json").write_text(json.dumps({
             "schema": "ai-spm-unified-result", "version": "1", "job_id": job_id,
