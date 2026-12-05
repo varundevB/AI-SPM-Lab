@@ -4,6 +4,31 @@ x-demo-logs: &demo-logs
     max-size: "5m"
     max-file: "2"
 
+x-unified-worker: &unified-worker
+  build:
+    context: ${AI_SPM_TESTBED_CONTEXT:-../../../AI-SPM-Testbed}
+    dockerfile: Dockerfile.unified
+  image: ${AI_SPM_UNIFIED_IMAGE:-ai-spm-testbed:unified}
+  init: true
+  restart: unless-stopped
+  logging: *demo-logs
+  volumes:
+    - jobs_data:/jobs
+  read_only: true
+  tmpfs:
+    - /tmp:size=64m
+  pids_limit: 256
+  mem_limit: 2g
+  cpus: "1.0"
+  cap_drop: [ALL]
+  security_opt: [no-new-privileges:true]
+  healthcheck:
+    test: ["CMD", "python", "-c", "import os,sys,time; path='/jobs/.unified-' + os.environ['AI_SPM_WORKER_MODE'] + '-ready'; sys.exit(0 if time.time() - os.stat(path).st_mtime < 20 else 1)"]
+    interval: 10s
+    timeout: 5s
+    retries: 12
+    start_period: 15s
+
 services:
   caddy:
     image: caddy:2.11.9-alpine@sha256:003a97808e781aa9f7e75cc2f43d34d461099031faf5e20faefb9f61126836f0
@@ -104,6 +129,31 @@ services:
       retries: 12
       start_period: 15s
 
+  unified-static:
+    <<: *unified-worker
+    environment:
+      AI_SPM_WORKER_MODE: static
+      AI_SPM_CLOUD_JOBS: /jobs
+    network_mode: none
+
+  unified-inference:
+    <<: *unified-worker
+    environment:
+      AI_SPM_WORKER_MODE: inference
+      AI_SPM_CLOUD_JOBS: /jobs
+      AI_SPM_PIP_AUDIT: /usr/local/bin/pip-audit
+      AI_SPM_AGENTDOJO_SECRET_FILE: /run/secrets/nebius.key
+    volumes:
+      - jobs_data:/jobs
+      - type: bind
+        source: ${AI_SPM_NEBIUS_API_KEY_FILE:?A protected Nebius credential file is required for unified inference}
+        target: /run/secrets/nebius.key
+        read_only: true
+        bind:
+          create_host_path: false
+    networks:
+      - worker_egress
+
 volumes:
   caddy_data:
   caddy_config:
@@ -113,4 +163,5 @@ volumes:
 networks:
   app:
     internal: true
+  worker_egress:
   edge:
