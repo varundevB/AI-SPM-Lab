@@ -15,6 +15,14 @@ from app.main import create_app
 from tests.test_external_import import artifact
 
 
+class ResultStatusTests(unittest.TestCase):
+    def test_partial_observation_never_becomes_complete_or_error_free(self):
+        from app.ai_security.unified import result_status
+        self.assertEqual(result_status({"status": "COMPLETED", "evidence": [{"execution_status": "PARTIAL"}]}, 1), "partial")
+        self.assertEqual(result_status({"status": "COMPLETED", "evidence": [{"execution_status": "COMPLETED"}]}, 2), "complete")
+        self.assertEqual(result_status({"status": "ERROR", "evidence": []}, 0), "error")
+
+
 class UnifiedJobsTests(unittest.TestCase):
     def setUp(self):
         self.spool = tempfile.TemporaryDirectory()

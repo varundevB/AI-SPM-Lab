@@ -83,6 +83,17 @@ def plan(asset: Asset, profile: str) -> dict | None:
     return {"tasks": tasks, "execution": execution, "model": asset.model_name} if tasks else None
 
 
+def result_status(document: dict, assessment_count: int) -> str:
+    observations = document.get("evidence", [])
+    partial = any(
+        isinstance(item, dict) and item.get("execution_status") in {"PARTIAL", "UNEXECUTED", "ERROR"}
+        for item in observations
+    )
+    if (document.get("status") == "ERROR" and not assessment_count) or not assessment_count:
+        return "error"
+    return "partial" if partial or document.get("status") in {"PARTIAL", "ERROR"} else "complete"
+
+
 def capabilities(asset: Asset) -> list[dict]:
     return [
         {"profile": profile, **policy, "plan": plan(asset, profile)}
@@ -170,6 +181,20 @@ class UnifiedJobs:
     async def collect(self) -> None:
         async with self.lock:
             for job in self.jobs():
+                saved = self.marker(job, "unified.saved")
+                if saved.exists():
+                    # Reconcile older outer statuses against the actual observation,
+                    # not just the envelope. Preserve evidence; only correct job status.
+                    try:
+                        saved_record = json.loads(saved.read_text())
+                        result = json.loads(self.marker(job, "unified.result.json").read_text())
+                        reconciled = result_status(result, len(saved_record["assessment_ids"]))
+                        if saved_record.get("status") == "complete" and reconciled != "complete":
+                            saved_record["status"] = reconciled
+                            saved.write_text(json.dumps(saved_record))
+                    except (OSError, ValueError, KeyError):
+                        pass
+                    continue
                 state = self.status(job)["status"]
                 if state not in ACTIVE:
                     continue
@@ -220,8 +245,7 @@ class UnifiedJobs:
                     logger.warning("Unified result import failed for job %s", job)
                     self.marker(job, "unified.failed").touch()
                     continue
-                outcome = document.get("status")
-                status = "error" if outcome == "ERROR" and not assessment_ids else "partial" if outcome in {"PARTIAL", "ERROR"} else "complete"
+                status = result_status(document, len(assessment_ids))
                 self.marker(job, "unified.saved").write_text(json.dumps({"status": status, "assessment_ids": assessment_ids}))
 
     async def monitor(self) -> None:
