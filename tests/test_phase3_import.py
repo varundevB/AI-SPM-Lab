@@ -87,6 +87,19 @@ class Phase3ImportTests(unittest.TestCase):
         unsupported = next(item for item in unsafe["evidence"]["results"] if item["test_id"] == "V08-T003")
         self.assertEqual(unsupported["status"], "NOT_ASSESSED")
 
+    def test_fixture_error_is_not_a_clean_check(self):
+        asset_id = self.asset(system_type="llm_application", sensitive_data=True)
+        payload = fixture("phase3-output.json")
+        payload.update(execution_status="ERROR", measurements=None,
+                       error={"code": "MANIFEST_UNREADABLE", "message": "Safe error identifier"})
+        response = self.client.post(f"/ai-security/assets/{asset_id}/evidence-assessments", json=payload)
+        self.assertEqual(response.status_code, 201, response.text)
+        records = response.json()["assessments"]
+        self.assertEqual(len(records), 1)
+        results = [item for item in records[0]["evidence"]["results"] if item["test_id"].startswith("V06")]
+        self.assertTrue(all(item["status"] == "ERROR" for item in results))
+        self.assertIsNone(records[0]["score"]["risk"])
+
     def test_extra_secret_field_is_rejected_without_echo(self):
         asset_id = self.asset(system_type="llm_application", sensitive_data=True)
         payload = fixture("phase3-output.json")

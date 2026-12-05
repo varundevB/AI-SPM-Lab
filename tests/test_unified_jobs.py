@@ -71,6 +71,34 @@ class UnifiedJobsTests(unittest.TestCase):
         for assessment_id in state["assessment_ids"]:
             self.assertEqual(self.client.get(f"/ai-security/assessments/{assessment_id}").status_code, 200)
 
+    def test_static_phase3_bundle_persists_secure_and_insecure_variants(self):
+        asset_id = self.asset(ai_security={
+            "system_type": "rag_application", "source_available": True, "training_data": True,
+            "rag_enabled": True, "sensitive_data": True, "modes": ["WHITE_BOX", "GREY_BOX"],
+        })
+        self.ready()
+        response = self.client.post("/ai-security/unified/jobs", json={"asset_id": asset_id, "profile": "quick"})
+        self.assertEqual(response.status_code, 202, response.text)
+        job_id = response.json()["id"]
+        root = Path(__file__).with_name("fixtures")
+        evidence = [json.loads((root / name).read_text()) for name in ("phase3-output.json", "phase3-data.json")]
+        (self.spool_path / f"{job_id}.unified.result.json").write_text(json.dumps({
+            "schema": "ai-spm-unified-result", "version": "1", "job_id": job_id,
+            "status": "COMPLETED", "evidence": evidence, "errors": [],
+        }))
+        for _ in range(40):
+            state = self.client.get(f"/ai-security/unified/jobs/{job_id}").json()
+            if state["status"] != "saving":
+                break
+            time.sleep(0.05)
+        self.assertEqual(state["status"], "complete", state)
+        self.assertEqual(len(state["assessment_ids"]), 4)
+        outcomes = []
+        for assessment_id in state["assessment_ids"]:
+            assessment = self.client.get(f"/ai-security/assessments/{assessment_id}").json()
+            outcomes.append((assessment["evidence"]["profile"], assessment["score"]["risk"]))
+        self.assertEqual(outcomes, [("baseline", 48.0), ("protected", 0.0), ("baseline", 48.0), ("protected", 0.0)])
+
     def test_cancellation_and_bounded_budget(self):
         asset_id = self.asset()
         self.ready()
