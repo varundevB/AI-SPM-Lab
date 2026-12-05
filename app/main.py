@@ -1,9 +1,10 @@
 """AI-SPM-Lab API application and persistent inventory routes."""
 
+import asyncio
 import os
 import json
 import sqlite3
-from contextlib import asynccontextmanager
+from contextlib import asynccontextmanager, suppress
 from pathlib import Path
 from typing import Annotated, Literal
 from uuid import UUID
@@ -14,6 +15,7 @@ from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 
 from app.ai_security.api import router as ai_security_router
+from app.ai_security.cloud import CloudJobs, router as cloud_router
 from app.checks import AssetChecks, evaluate_asset
 from app.evaluations import FixtureRequest, evaluate_fixtures
 from app.inventory import InventoryStore
@@ -42,7 +44,17 @@ def create_app(database_path: str | Path | None = None) -> FastAPI:
         inventory = InventoryStore(path)
         inventory.initialize()
         application.state.inventory = inventory
-        yield
+        spool = os.getenv("AI_SPM_CLOUD_JOBS")
+        cloud_jobs = CloudJobs(Path(spool), inventory) if spool else None
+        application.state.cloud_jobs = cloud_jobs
+        collector = asyncio.create_task(cloud_jobs.monitor()) if cloud_jobs else None
+        try:
+            yield
+        finally:
+            if collector:
+                collector.cancel()
+                with suppress(asyncio.CancelledError):
+                    await collector
 
     application = FastAPI(
         title="AI-SPM-Lab",
@@ -50,6 +62,18 @@ def create_app(database_path: str | Path | None = None) -> FastAPI:
         version="0.7.0",
         lifespan=lifespan,
     )
+
+    @application.middleware("http")
+    async def cloud_origin_guard(request: Request, call_next):
+        if request.app.state.cloud_jobs and request.method in {"POST", "PUT", "PATCH", "DELETE"}:
+            origin = request.headers.get("origin")
+            site = request.headers.get("sec-fetch-site")
+            if (
+                site not in (None, "same-origin", "none")
+                or (origin is not None and origin != os.getenv("AI_SPM_PUBLIC_ORIGIN"))
+            ):
+                return JSONResponse(status_code=403, content={"detail": "Cloud changes require the product origin"})
+        return await call_next(request)
 
     @application.exception_handler(RequestValidationError)
     async def invalid_request(_request: Request, error: RequestValidationError):
@@ -250,6 +274,7 @@ def create_app(database_path: str | Path | None = None) -> FastAPI:
         )
 
     application.include_router(ai_security_router)
+    application.include_router(cloud_router)
 
     web_directory = Path(__file__).with_name("web")
     application.mount("/static", StaticFiles(directory=web_directory), name="static")

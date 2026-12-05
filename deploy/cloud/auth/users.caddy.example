@@ -1,0 +1,3 @@
+# Store the active file outside both Git checkouts with restricted permissions.
+# From an interactive terminal: docker run --rm -it caddy:2.11.9-alpine caddy hash-password
+# One entry per line: username bcrypt-hash

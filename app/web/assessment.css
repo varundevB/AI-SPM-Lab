@@ -303,3 +303,7 @@ select { min-width: 0; width: 100%; min-height: 37px; border: 1px solid #c9c7e1;
   .track-cell { display: none; }
   th, td { padding-inline: 5px; }
 }
+
+.cloud-panel { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 12px; margin-bottom: 14px; padding: 13px 15px; }
+.cloud-panel p { margin-top: 4px; color: var(--muted); font-size: .83rem; }
+.cloud-panel a { font-size: .83rem; font-weight: 650; }

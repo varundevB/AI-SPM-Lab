@@ -399,3 +399,60 @@ act(async () => {
   if (id) display(await request(assessmentURL(id)));
   else $("empty").hidden = false;
 }, "Loading application assessments…");
+
+const cloudPath = "/ai-security/cloud/art";
+const cloud = { busy: false, timer: null, active: null };
+
+async function refreshCloud() {
+  clearTimeout(cloud.timer);
+  try {
+    const service = await request(cloudPath);
+    if (!service.enabled) return;
+    $("cloud-art").hidden = false;
+    const job = service.latest;
+    const active = job && ["queued", "running", "saving"].includes(job.status);
+    cloud.active = active ? job.id : null;
+    const stage = job ? {
+      queued: "Queued", running: "Running", saving: "Saving measured evidence",
+      complete: "Completed", cancelled: "Cancelled", error: "Execution failed",
+    }[job.status] : "No runs yet";
+    $("cloud-art-status").textContent = `${service.worker_ready ? "ART worker ready" : "ART worker unavailable"} · ${stage}`;
+    $("cloud-art-run").disabled = cloud.busy || active || !service.worker_ready;
+    $("cloud-art-cancel").hidden = !active;
+    $("cloud-art-cancel").disabled = cloud.busy;
+    const result = $("cloud-art-result");
+    result.hidden = !job?.assessment_id;
+    if (job?.assessment_id) result.href = `/assessment?run=${encodeURIComponent(job.assessment_id)}`;
+    cloud.timer = setTimeout(refreshCloud, active ? 1000 : 8000);
+  } catch {
+    if (!$("cloud-art").hidden) {
+      $("cloud-art-run").disabled = true;
+      $("cloud-art-status").textContent = "Cloud benchmark status is temporarily unavailable.";
+      cloud.timer = setTimeout(refreshCloud, 5000);
+    }
+  }
+}
+
+async function changeCloud(action) {
+  if (cloud.busy) return;
+  cloud.busy = true;
+  $("cloud-art-run").disabled = true;
+  $("cloud-art-cancel").disabled = true;
+  try {
+    await action();
+    notice("");
+  } catch (error) {
+    notice(error.message || "Cloud benchmark request could not be completed.", true);
+  } finally {
+    cloud.busy = false;
+    await refreshCloud();
+  }
+}
+
+$("cloud-art-run").addEventListener("click", () => changeCloud(
+  () => request(`${cloudPath}/jobs`, { method: "POST" }),
+));
+$("cloud-art-cancel").addEventListener("click", () => changeCloud(
+  () => request(`${cloudPath}/jobs/${encodeURIComponent(cloud.active)}`, { method: "DELETE" }),
+));
+refreshCloud();

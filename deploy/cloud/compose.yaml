@@ -1,0 +1,116 @@
+x-demo-logs: &demo-logs
+  driver: json-file
+  options:
+    max-size: "5m"
+    max-file: "2"
+
+services:
+  caddy:
+    image: caddy:2.11.9-alpine@sha256:003a97808e781aa9f7e75cc2f43d34d461099031faf5e20faefb9f61126836f0
+    restart: unless-stopped
+    ports:
+      - "443:443"
+    environment:
+      AI_SPM_DOMAIN: ${AI_SPM_DOMAIN:?AI_SPM_DOMAIN is required}
+      AI_SPM_UPSTREAM: app:8000
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - type: bind
+        source: ${AI_SPM_CADDY_AUTH_FILE:?AI_SPM_CADDY_AUTH_FILE is required}
+        target: /etc/caddy/auth/users.caddy
+        read_only: true
+        bind:
+          create_host_path: false
+      - caddy_data:/data
+      - caddy_config:/config
+    read_only: true
+    tmpfs:
+      - /tmp:size=16m
+    cap_drop: [ALL]
+    cap_add: [NET_BIND_SERVICE]
+    security_opt: [no-new-privileges:true]
+    cpus: "0.5"
+    mem_limit: 192m
+    pids_limit: 128
+    logging: *demo-logs
+    networks:
+      - edge
+      - app
+    depends_on:
+      app:
+        condition: service_healthy
+
+  app:
+    build:
+      context: ${AI_SPM_PRODUCT_CONTEXT:-../..}
+      dockerfile: Dockerfile
+    image: ${AI_SPM_IMAGE:-ai-spm-lab:cloud}
+    init: true
+    restart: unless-stopped
+    logging: *demo-logs
+    environment:
+      AI_SPM_PUBLIC_ORIGIN: https://${AI_SPM_DOMAIN:?AI_SPM_DOMAIN is required}
+      AI_SPM_DB_PATH: ${AI_SPM_DB_PATH:-/data/inventory.sqlite3}
+      AI_SPM_CLOUD_JOBS: /jobs
+    volumes:
+      - app_data:/data
+      - jobs_data:/jobs
+    read_only: true
+    tmpfs:
+      - /tmp:size=64m
+    pids_limit: 256
+    mem_limit: 512m
+    cpus: "1.0"
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    networks:
+      - app
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/ready', timeout=3).close()"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+      start_period: 5s
+
+  art-worker:
+    build:
+      context: ${AI_SPM_TESTBED_CONTEXT:-../../../AI-SPM-Testbed}
+      dockerfile: Dockerfile
+    image: ${AI_SPM_TESTBED_IMAGE:-ai-spm-testbed:cloud}
+    init: true
+    environment:
+      AI_SPM_CLOUD_JOBS: /jobs
+    volumes:
+      - jobs_data:/jobs
+    read_only: true
+    tmpfs:
+      - /tmp:size=64m
+    pids_limit: 256
+    mem_limit: 1g
+    cpus: "1.0"
+    network_mode: none
+    logging: *demo-logs
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "python", "-c", "import os,sys,time; sys.exit(0 if time.time() - os.stat('/jobs/.worker-ready').st_mtime < 20 else 1)"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 15s
+
+volumes:
+  caddy_data:
+  caddy_config:
+  app_data:
+  jobs_data:
+
+networks:
+  app:
+    internal: true
+  edge:

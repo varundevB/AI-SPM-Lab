@@ -1,0 +1,9 @@
+services:
+  caddy:
+    volumes:
+      - ./Caddyfile.debug:/etc/caddy/Caddyfile:ro
+    environment:
+      AI_SPM_DOMAIN: localhost
+  app:
+    environment:
+      AI_SPM_PUBLIC_ORIGIN: https://localhost:8443

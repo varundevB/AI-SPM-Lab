@@ -37,6 +37,17 @@
 
     <main id="assessment-main">
       <p class="notice" id="notice" role="status" hidden></p>
+      <section id="cloud-art" class="card cloud-panel" aria-labelledby="cloud-art-title" hidden>
+        <div>
+          <h2 id="cloud-art-title">Cloud benchmark</h2>
+          <p id="cloud-art-status" role="status"></p>
+        </div>
+        <div class="actions">
+          <button type="button" class="primary" id="cloud-art-run">Run ART benchmark</button>
+          <button type="button" id="cloud-art-cancel" hidden>Cancel benchmark</button>
+          <a id="cloud-art-result" hidden>View saved assessment</a>
+        </div>
+      </section>
       <section id="empty" class="card empty" aria-labelledby="empty-title" hidden>
         <h2 id="empty-title">Run a fixture assessment</h2>
         <p>Generate saved baseline and protected runs from synthetic data.</p>

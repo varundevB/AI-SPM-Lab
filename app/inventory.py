@@ -59,6 +59,15 @@ class InventoryStore:
             )
         return asset
 
+    def ensure_asset(self, asset: Asset) -> Asset:
+        with self._connection() as connection:
+            connection.execute(
+                "INSERT INTO assets (id, created_at, record) VALUES (?, ?, ?) ON CONFLICT(id) DO NOTHING",
+                (str(asset.id), asset.created_at.isoformat(), asset.model_dump_json()),
+            )
+            row = connection.execute("SELECT record FROM assets WHERE id = ?", (str(asset.id),)).fetchone()
+        return Asset.model_validate_json(row[0])
+
     def check_readable(self) -> None:
         """Probe required schema without creating a missing file or changing data."""
         with closing(sqlite3.connect(self.path.as_uri() + "?mode=ro", uri=True, timeout=1.0)) as connection:

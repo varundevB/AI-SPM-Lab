@@ -1,0 +1,68 @@
+# Single-instance Compose runbook
+
+Read [cloud design and approval gates](../../docs/cloud-demo.md) before deploying.
+The approved infrastructure is an Ubuntu x86-64 instance with Docker Engine
+and Compose v2.24.4 or newer. Keep the Git checkouts adjacent on the cloud host
+and check out the approved product and private testbed commits.
+
+```text
+/srv/ai-spm/AI-SPM-Lab
+/srv/ai-spm/AI-SPM-Testbed
+```
+
+Generate a bcrypt hash using Caddy's interactive `hash-password` command.
+Store the file outside both checkouts with restrictive permissions. Each line
+contains the demo username and hash separated by a space. Communicate the
+password only through the approved channel. Copy `.env.example` to `.env`,
+set `AI_SPM_DOMAIN` to the approved DNS name or stable public IPv4 address,
+and set `AI_SPM_CADDY_AUTH_FILE` to the absolute hash-file path.
+
+On the approved instance, from this directory:
+
+```bash
+./validate.sh
+./start.sh
+docker compose ps
+```
+
+Use `https://<approved-host>/assessment` to sign in and start the cloud ART
+benchmark. Caddy requests a short-lived certificate over port 443. Verify the
+public certificate and a 401 response for an unauthenticated request before
+sharing the URL. The dashboard reports worker availability and job status.
+The completed assessment is saved into the persistent product data volume.
+
+The checked-in debug and smoke overrides are for local validation. They
+bind TLS to loopback port 8443, use a test CA, and still require an external
+credential hash. Use them together. The public deployment uses only the
+base Compose file.
+
+```bash
+docker compose -f compose.yaml -f compose.debug.yaml -f compose.smoke.yaml up --build -d --wait
+docker compose -f compose.yaml -f compose.debug.yaml -f compose.smoke.yaml ps
+```
+
+To stop services while retaining assessments, use `docker compose stop`.
+To resume, use `./start.sh`. Retain the named volumes throughout tests,
+restarts and upgrades. To back up the running database before teardown,
+run the existing supported SQLite backup into the mounted data volume:
+
+```bash
+docker compose exec -T app python -m app.backup --output /data/demo-backup.sqlite3
+docker compose cp app:/data/demo-backup.sqlite3 ./demo-backup.sqlite3
+```
+
+Use a new backup filename for repeated exports. Store exported evidence and
+database snapshots outside the repositories. After owner approval and an
+export, remove the Compose project and its intended volumes during teardown.
+See the cloud design for the AWS instance, disk and address lifecycle.
+
+## Optional Nebius check
+
+The server-side `nebius_readiness.py` tool ships disabled. It checks a
+benign boolean JSON response from a configured model, with the key read
+from a protected secret file. After network allowlisting, credential and
+model approval, an operator can run it privately with a hard process
+deadline, for example `timeout 15s python3 nebius_readiness.py` on Ubuntu.
+The check emits only an outcome and uses one request. The ART worker stays
+offline and has no access to the inference credential. A browser-triggered
+Nebius assessment and supply-chain evaluation remain pending.

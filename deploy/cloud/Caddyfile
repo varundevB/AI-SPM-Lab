@@ -1,0 +1,27 @@
+{
+    admin off
+    auto_https disable_redirects
+    default_sni {$AI_SPM_DOMAIN}
+}
+
+{$AI_SPM_DOMAIN} {
+    tls {
+        issuer acme {
+            dir https://acme-v02.api.letsencrypt.org/directory
+            profile shortlived
+            disable_http_challenge
+        }
+    }
+
+    basic_auth {
+        import /etc/caddy/auth/users.caddy
+    }
+
+    request_body {
+        max_size 32KB
+    }
+    reverse_proxy {$AI_SPM_UPSTREAM:app:8000} {
+        header_up -Authorization
+    }
+    encode gzip
+}

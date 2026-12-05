@@ -24,6 +24,7 @@ htmlcov/
 !.env.example
 *.pem
 *.key
+deploy/cloud/.state/
 
 # Editor and operating-system files
 .idea/

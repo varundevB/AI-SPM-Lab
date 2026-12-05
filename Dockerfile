@@ -10,8 +10,8 @@ COPY requirements.txt ./
 RUN python -m pip install --no-cache-dir -r requirements.txt \
     && groupadd --system --gid 10001 aispm \
     && useradd --system --uid 10001 --gid aispm --no-create-home aispm \
-    && mkdir /data \
-    && chown aispm:aispm /data
+    && mkdir /data /jobs \
+    && chown aispm:aispm /data /jobs
 
 COPY --chown=10001:10001 app/ ./app/
 USER 10001:10001
