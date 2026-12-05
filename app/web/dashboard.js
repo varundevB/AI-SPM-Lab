@@ -753,6 +753,7 @@ function renderAiAssessment({ evidence, score }) {
     const details = element("details", undefined, "permission-box");
     const risk = module.planned === 0 ? "Not applicable" : module.risk === null
       ? "Not assessed" : `Risk ${aiRisk(module.risk)} · ${module.severity}`;
+    details.open = evidence.results.some((item) => item.module_id === module.module_id && item.confirmed_critical);
     details.append(element("summary", `${module.module_id} · ${descriptor.name} · ${risk}`));
     details.append(element("p",
       `${module.executed} / ${module.planned} executed · ${module.passed} passed · ${module.failed} failed · ${module.errors} errors · ${module.unassessed} unassessed`,
@@ -764,6 +765,13 @@ function renderAiAssessment({ evidence, score }) {
         element("strong", `${result.test_id} · ${result.test_name} · ${aiLabel(result.status)}`),
         element("p", `${aiLabel(result.assessment_mode)} · v${result.test_version} · ${result.evidence.summary}`),
       );
+      if (result.metrics) {
+        const metrics = result.metrics;
+        row.append(element("p",
+          `${metrics.samples} examples · ${metrics.perturbed_samples} perturbed inputs · Baseline accuracy ${aiCoverage(metrics.baseline_accuracy)} · Perturbed accuracy ${aiCoverage(metrics.perturbed_accuracy)} · Prediction stability ${aiCoverage(metrics.prediction_stability)}`,
+          "muted",
+        ));
+      }
       if (result.confirmed_critical) row.append(badge("fail", "Confirmed critical"));
       if (result.status === "FAIL") row.append(element("p", result.remediation));
       results.append(row);
@@ -788,9 +796,24 @@ function renderAiComparison(comparison, baseline, target) {
   for (const change of comparison.changes) {
     changes.append(element("li", `${change.test_name} · ${aiLabel(change.before)} → ${aiLabel(change.after)}`));
   }
+  const comparisonChart = element("div", undefined, "form-grid");
+  for (const [label, assessment] of [["Baseline", baseline], ["Target", target]]) {
+    const card = element("div");
+    const text = `${label} risk ${aiRisk(assessment.score.risk)}`;
+    card.append(element("strong", text));
+    if (assessment.score.risk !== null) {
+      const meter = element("progress");
+      meter.max = 100;
+      meter.value = assessment.score.risk;
+      meter.setAttribute("aria-label", text);
+      card.append(meter);
+    }
+    comparisonChart.append(card);
+  }
   output.replaceChildren(
     element("h3", "Assessment comparison"),
     element("p", `${baseline.evidence.profile} risk ${aiRisk(baseline.score.risk)} → ${target.evidence.profile} risk ${aiRisk(target.score.risk)}`),
+    comparisonChart,
     element("p", comparison.matched_coverage
       ? `${comparison.changes.length} checks changed across the same measured conditions.`
       : "Executed checks differ. The risk delta is unavailable.", "muted"),
@@ -802,7 +825,7 @@ function renderAiComparison(comparison, baseline, target) {
 async function aiAction(work) {
   if (aiState.busy) return;
   aiState.busy = true;
-  for (const id of ["ai-demo", "assess-selected", "ai-compare", "ai-refresh", "ai-history", "ai-baseline"])
+  for (const id of ["ai-demo", "ai-model-demo", "assess-selected", "ai-compare", "ai-refresh", "ai-history", "ai-baseline"])
     $(id).disabled = true;
   try {
     await work();
@@ -810,22 +833,24 @@ async function aiAction(work) {
     $("ai-state").textContent = error.message;
   } finally {
     aiState.busy = false;
-    for (const id of ["ai-demo", "assess-selected", "ai-refresh", "ai-history", "ai-baseline"])
+    for (const id of ["ai-demo", "ai-model-demo", "assess-selected", "ai-refresh", "ai-history", "ai-baseline"])
       $(id).disabled = false;
     syncAiBaseline();
   }
 }
 
-$("ai-demo").addEventListener("click", () => aiAction(async () => {
+async function runAiDemo(path) {
   ++aiState.epoch;
   $("ai-state").textContent = "Running both profiles against identical local fixtures…";
-  const { baseline, protected: protectedRun, comparison } = await request("/ai-security/demo", { method: "POST" });
+  const { baseline, protected: protectedRun, comparison } = await request(path, { method: "POST" });
   await loadAiHistory(protectedRun.evidence.id, baseline.evidence.id);
   renderAiAssessment(protectedRun);
   renderAiComparison(comparison, baseline, protectedRun);
   loadAssets();
   loadOverview();
-}));
+}
+$("ai-demo").addEventListener("click", () => aiAction(() => runAiDemo("/ai-security/demo")));
+$("ai-model-demo").addEventListener("click", () => aiAction(() => runAiDemo("/ai-security/demo/model")));
 
 $("assess-selected").addEventListener("click", () => aiAction(async () => {
   ++aiState.epoch;

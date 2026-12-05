@@ -71,3 +71,24 @@ class AssessmentApiTests(unittest.TestCase):
             retest = client.post(f"/ai-security/assets/{first['asset_id']}/assessments", json={"profile": "protected"})
             self.assertEqual(retest.status_code, 201)
             self.assertEqual(retest.json()["score"], protected["score"])
+
+    def test_local_model_demo_persists_metrics_and_missing_advanced_coverage(self):
+        with TestClient(create_app(self.path)) as client:
+            response = client.post("/ai-security/demo/model")
+            self.assertEqual(response.status_code, 201)
+            result = response.json()
+            baseline, protected = result["baseline"], result["protected"]
+            self.assertEqual(protected["evidence"]["basis"], "SIMULATED")
+            self.assertEqual(protected["evidence"]["classification"]["system_type"], "ml_model")
+            self.assertTrue(result["comparison"]["matched_coverage"])
+            self.assertLess(protected["score"]["risk"], baseline["score"]["risk"])
+            model_id = protected["evidence"]["id"]
+            read = client.get(f"/ai-security/assessments/{model_id}/tests/V07-T001").json()
+            self.assertGreater(read["metrics"]["samples"], 0)
+            self.assertLessEqual(read["metrics"]["perturbed_accuracy"], 1)
+            module_score = next(item for item in protected["score"]["modules"] if item["module_id"] == "V07")
+            self.assertEqual(module_score["measurement_version"], "accuracy-degradation/1")
+            access = client.get(f"/ai-security/assessments/{model_id}/tests/V08-T002").json()
+            self.assertEqual(access["status"], "PASS")
+            unsupported = client.get(f"/ai-security/assessments/{model_id}/tests/V08-T003").json()
+            self.assertEqual(unsupported["status"], "NOT_ASSESSED")

@@ -77,6 +77,13 @@ class ContainerSmokeTests(unittest.TestCase):
         backup = json.loads(self.compose("exec", "-T", "app", "python", "-m", "app.backup", "--output", "/data/backups/snapshot.sqlite3").stdout)
         self.assertEqual((backup["assets"], backup["scans"]), (1, 1))
 
+        assessments = []
+        for demo_path in ("/ai-security/demo", "/ai-security/demo/model"):
+            result = json.loads(self.request("POST", demo_path))
+            self.assertTrue(result["comparison"]["matched_coverage"])
+            self.assertLess(result["protected"]["score"]["risk"], result["baseline"]["score"]["risk"])
+            assessments.extend((result["baseline"], result["protected"]))
+
         # Remove the container and network, retaining the named volume.
         self.compose("down")
         self.compose("up", "--no-build", "--detach", "--wait", "--wait-timeout", "120")
@@ -85,6 +92,11 @@ class ContainerSmokeTests(unittest.TestCase):
         self.assertEqual(json.loads(self.request("GET", f"/scans/{scan['id']}")), scan)
         for format, original in reports.items():
             self.assertEqual(self.request("GET", report_path + "?format=" + format), original)
+        self.assertEqual(len(json.loads(self.request("GET", "/ai-security/assessments"))), 4)
+        for assessment in assessments:
+            self.assertEqual(assessment["evidence"]["basis"], "SIMULATED")
+            id = assessment["evidence"]["id"]
+            self.assertEqual(json.loads(self.request("GET", f"/ai-security/assessments/{id}")), assessment)
         persisted_demo = json.loads(self.compose("exec", "-T", "app", "python", "-c", "from pathlib import Path; print(Path('/data/synthetic-demo/manifest.json').read_text())").stdout)
         self.assertEqual(persisted_demo, demo)
 

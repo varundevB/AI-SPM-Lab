@@ -100,6 +100,16 @@ class DashboardBrowserTests(unittest.TestCase):
         expect(assessment).to_contain_text("SIMULATED · baseline")
         expect(assessment).to_contain_text("Confirmed critical findings")
 
+    def test_local_model_demo_displays_measured_accuracy(self):
+        page = self.page
+        page.goto(self.url)
+        page.locator("#ai-model-demo").click()
+        results = page.locator("#ai-results")
+        expect(results).to_contain_text("SIMULATED")
+        results.get_by_text("V07 · Adversarial machine learning", exact=False).click()
+        expect(results.locator("p").filter(has_text="Perturbed accuracy")).to_be_visible()
+        expect(page.locator("#ai-comparison")).to_be_visible()
+
     def test_inventory_checks_saved_findings_downloads_and_retained_history(self):
         page = self.page
         page.goto(self.url)

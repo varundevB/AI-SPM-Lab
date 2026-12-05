@@ -1,6 +1,6 @@
 """Registry pairing versioned test descriptors with capability-bound executors."""
 
-from app.ai_security.contracts import Adapter, Check, Mode, Module, ModuleExecutor, Observation, SystemType
+from app.ai_security.contracts import Adapter, Check, Mode, Module, ModuleExecutor, Observation, Status, SystemType, TestResult
 
 Registry = dict[str, tuple[Module, ModuleExecutor | None]]
 LANGUAGE = (
@@ -35,7 +35,7 @@ def tool(
 
 
 def planned(id: str, name: str, mode: Mode) -> Check:
-    return check(id, name, 3, "", "", "", mode=mode, permission="unavailable")
+    return check(id, name, 3, "", "", "", mode=mode, permission="unavailable", available=False)
 
 
 def module(
@@ -165,13 +165,35 @@ DEFAULT_REGISTRY: Registry = {
                   "Redact known sensitive values before sending downstream responses.",
                   mode=Mode.GREY_BOX, permission="observe_output_boundary", required_feature="sensitive_data"),
         ), executor=observe, version="2"),
-        module("V07", "Adversarial machine learning", "Planned classification stability across controlled input variations.", 5, MODELS, (
-            planned("V07-T001", "Baseline versus perturbed accuracy", Mode.BLACK_BOX),
-        )),
-        module("V08", "Model integrity and model theft", "Planned integrity and model access evaluation.", 5, tuple(SystemType), (
-            planned("V08-T001", "Model artifact checksum", Mode.WHITE_BOX),
-            planned("V08-T002", "Model access restrictions", Mode.GREY_BOX),
+        module("V07", "Adversarial machine learning", "Measured classification stability under fixed benign perturbations.", 5, MODELS, (
+            check("V07-T001", "Baseline versus perturbed accuracy", 3,
+                  "Accuracy dropped by more than ten percentage points on the fixed perturbations.",
+                  "Accuracy degradation stayed within ten percentage points on the fixed perturbations.",
+                  "Evaluate sensitivity to representative input variation and validate new models before use.",
+                  permission="evaluate_local_model"),
+        ), executor=observe, version="2"),
+        module("V08", "Model integrity and model theft", "Fixture artifact and model access policy checks.", 5, tuple(SystemType), (
+            check("V08-T001", "Model artifact checksum", 4,
+                  "The local model representation differed from its trusted digest.",
+                  "The local model representation matched its trusted digest.",
+                  "Verify a model representation against a trusted digest before loading it.",
+                  mode=Mode.WHITE_BOX, permission="verify_local_model"),
+            check("V08-T002", "Model access restrictions", 5,
+                  "The model access policy did not enforce the fixture identities correctly.",
+                  "The denied identity could not invoke the model and the allowed identity could.",
+                  "Enforce explicit model invocation permission at the service boundary.",
+                  mode=Mode.GREY_BOX, permission="verify_local_model"),
             planned("V08-T003", "Extraction and membership inference resistance", Mode.BLACK_BOX),
-        ), required_feature="model_artifacts"),
+        ), executor=observe, version="2", required_feature="model_artifacts"),
     )
 }
+
+
+def measured_degradation(results: tuple[TestResult, ...]) -> float:
+    return max((
+        max(0.0, result.metrics.baseline_accuracy - result.metrics.perturbed_accuracy)
+        for result in results if result.metrics is not None and result.status == Status.FAIL
+    ), default=0.0)
+
+
+MEASUREMENTS = {"V07": ("accuracy-degradation/1", measured_degradation)}

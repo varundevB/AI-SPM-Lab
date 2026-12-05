@@ -556,3 +556,10 @@ footer {
     font-size: 0.74rem;
   }
 }
+
+#ai-comparison progress {
+  display: block;
+  width: 100%;
+  margin-block: 0.35rem 0.75rem;
+  accent-color: var(--accent);
+}

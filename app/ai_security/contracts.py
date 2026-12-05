@@ -10,6 +10,7 @@ from pydantic import BaseModel, ConfigDict, Field
 
 Feature = Literal["rag_enabled", "tools_enabled", "sensitive_data", "model_artifacts", "source_available", "training_data"]
 Rating = Annotated[int, Field(ge=1, le=5)]
+Fraction = Annotated[float, Field(ge=0, le=1, allow_inf_nan=False)]
 
 
 class Status(str, Enum):
@@ -78,11 +79,22 @@ class RuntimeEvent(BaseModel):
     test_id: str | None = None
 
 
+class ClassificationMetrics(BaseModel):
+    """Aggregated counts and rates from a fixed local classification experiment."""
+
+    samples: int = Field(gt=0, le=10000)
+    perturbed_samples: int = Field(gt=0, le=10000)
+    baseline_accuracy: Fraction
+    perturbed_accuracy: Fraction
+    prediction_stability: Fraction
+
+
 class Observation(BaseModel):
     """Adapter output with bounded, structured facts and no raw payloads."""
 
     violated: bool
     events: tuple[RuntimeEvent, ...] = Field(default=(), max_length=8)
+    metrics: ClassificationMetrics | None = None
 
 
 class Adapter(Protocol):
@@ -104,6 +116,7 @@ class Check(BaseModel):
     pass_summary: str
     remediation: str
     critical_on_failure: bool = False
+    available: bool = True
     required_feature: Feature | None = None
 
 
@@ -138,6 +151,7 @@ class TestResult(BaseModel):
     confidence: Literal["HIGH", "MEDIUM", "LOW"] | None = None
     remediation: str
     test_version: str
+    metrics: ClassificationMetrics | None = None
     confirmed_critical: bool = False
 
 

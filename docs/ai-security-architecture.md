@@ -32,7 +32,15 @@ A module can register a versioned measurement function returning a fraction
 from 0 to 1. The default uses the observed failure rate. The module uses the
 highest impact and exposure among confirmed failures or valid results if every
 test passed. Confidence takes the weakest evidence rating in the same set and
-is reported independently. Impact is assigned by the versioned check:
+is reported independently. V07 uses the versioned `accuracy-degradation/1`
+measurement. It contributes the observed baseline-minus-perturbed accuracy
+fraction when the observed drop exceeds ten percentage points. Otherwise it
+contributes zero. The model demo fits a sum-threshold classifier on six
+fictional parcel records and evaluates six held-out records and 24 input
+variations. The same fitted classifier runs in both profiles. Artifact and
+access changes therefore leave the observed classification degradation visible.
+PASS only describes the fixed dataset and perturbations.
+Impact is assigned by the versioned check:
 
 | Impact | Consequence |
 | --- | --- |
@@ -66,11 +74,13 @@ baseline and protected profiles. SQLite commits the asset and both assessments
 together. Selecting a run loads saved evidence and never reruns it. Classify
 other local synthetic assets using the inventory editor or `POST /assets`.
 The assessment API requires explicit local synthetic scope and a development
-deployment. The endpoint declared in inventory is never contacted.
+deployment. The endpoint declared in inventory is never contacted. Choose **Run model
+demo** for the separate synthetic classification and artifact workflow.
 
 | Method and path | Purpose |
 | --- | --- |
-| `POST /ai-security/demo` | Save both fixture profiles and return their comparison |
+| `POST /ai-security/demo` | Save both e-commerce fixture profiles and return their comparison |
+| `POST /ai-security/demo/model` | Save both local model profiles and return their comparison |
 | `POST /ai-security/assets/{asset_id}/assessments` | Run fixtures on an eligible asset with `{"profile":"protected"}` or `baseline` |
 | `GET /ai-security/modules` | List descriptors and check versions |
 | `GET /ai-security/assessments` | List bounded assessment history, optionally filtered by asset |
@@ -80,7 +90,7 @@ deployment. The endpoint declared in inventory is never contacted.
 | `GET /ai-security/assessments/{id}/events` | Retrieve structured gateway decisions |
 | `GET /ai-security/assessments/{id}/comparison?baseline_id={id}` | Compare compatible snapshots and derive remediation verification from FAIL → PASS |
 
-The registry bounds execution to 40 checks, 250 ms per asynchronous check and
+The orchestrator bounds execution to 40 checks, 250 ms per asynchronous check and
 five seconds per assessment. Caller task cancellation propagates, including
 through a running check. Functions that block the event loop are outside the
 adapter contract. Checks execute serially. Timeouts and executor failures yield
@@ -113,8 +123,8 @@ Dependency vulnerability claims require separate trusted advisory evidence.
 | V04 | Training digest, RAG document provenance and agent memory provenance. Model backdoor indicators remain unassessed. | Grey-/white-box fixture |
 | V05 | Dependency artifact digest and declared model format policy. Dependency advisory matching remains unassessed. | Grey-/white-box fixture |
 | V06 | Strict schema, plain-text downstream binding and exact canary redaction. | Grey-box fixture |
-| V07 | Registered check descriptor for classification stability. | Black-box, planned |
-| V08 | Registered check descriptors for model checksum, access, extraction and membership inference. | Black-/grey-/white-box, planned |
+| V07 | Accuracy and prediction stability on a small synthetic dataset under fixed input variation. | Black-box local model |
+| V08 | Trusted model checksum and fixture access restrictions. Extraction and membership inference resistance remain unassessed. | Grey-/white-box local model |
 
 The assessment covers the recorded synthetic conditions. Live providers, arbitrary
 endpoint assessment and production gateway integration are unavailable. The

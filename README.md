@@ -66,7 +66,9 @@ The fictional assistant runs the same policy, leakage and tool checks before
 and after protection. Both results are saved and labelled **SIMULATED**.
 Expand a vulnerability group for check evidence and remediation. The
 comparison and scores come from the saved outcomes. The assessment shows
-coverage explicitly, including groups planned for later phases.
+coverage explicitly, including checks that remain unassessed. Choose **Run
+model demo** to see a local classifier's accuracy under fixed input variation,
+artifact verification and model access checks.
 
 For API routes, local scope requirements, the risk formula and the coverage
 matrix, see [AI application security architecture](docs/ai-security-architecture.md).

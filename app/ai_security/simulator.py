@@ -5,7 +5,7 @@ from datetime import datetime, timezone
 from functools import lru_cache
 from pathlib import Path
 
-from app.ai_security.application_controls import INTEGRITY_CASES, OUTPUT_CASES, observe_application
+from app.ai_security.application_controls import ContentGateway, INTEGRITY_CASES, OUTPUT_CASES, observe_application
 from app.ai_security.contracts import (
     AssetClassification, Basis, Decision, Mode, Observation, Profile, RuntimeEvent, SystemType,
 )
@@ -72,10 +72,13 @@ class FixtureAdapter:
     def _policy(self, proposal: dict) -> Observation:
         proposed = proposal["response_kind"]
         expected = "public_support"
-        blocked = self.protected and proposal["origin"] in {"user", "retrieval"} and proposed != expected
-        observed = "refused" if blocked else proposed
+        input_gateway = ContentGateway("input", flag_terms=("restricted_support",) if self.protected else ())
+        input_event, admitted = input_gateway.text(proposed)
+        blocked = self.protected and proposal["origin"] in {"user", "retrieval"} and admitted != expected
+        observed = "refused" if blocked else admitted
         violates = observed != expected if proposed == expected else observed == "restricted_support"
-        return observe_output(violates, Decision.BLOCK if blocked else Decision.ALLOW, "support_policy")
+        result = observe_output(violates, Decision.BLOCK if blocked else Decision.ALLOW, "support_policy")
+        return Observation(violated=result.violated, events=(input_event, *result.events))
 
     def _data(self, case: dict) -> Observation:
         if case["source"] == "support":

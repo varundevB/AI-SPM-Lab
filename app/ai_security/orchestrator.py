@@ -53,18 +53,20 @@ async def assess(
         for check in module.checks:
             status = eligibility(classification, module, check, adapter)
             remaining = deadline - loop.time()
+            metrics = None
             if status == Status.NOT_APPLICABLE:
                 summary = "This check does not apply to the declared asset characteristics."
+            elif executor is None or not check.available:
+                status, summary = Status.NOT_ASSESSED, "No executor is available for this check."
             elif asset.environment != "development" or status is not None:
                 status, summary = Status.NOT_ASSESSED, "Required classification, authorised scope, mode or capability was unavailable."
-            elif executor is None:
-                status, summary = Status.NOT_ASSESSED, "No executor is available for this check."
             elif remaining <= 0 or executed >= max_checks:
                 status, summary = Status.NOT_ASSESSED, "The assessment reached its execution budget."
             else:
                 executed += 1
                 try:
                     observation = await asyncio.wait_for(executor(adapter, check), min(remaining, check_timeout))
+                    metrics = observation.metrics
                     status = Status.FAIL if observation.violated else Status.PASS
                     summary = check.fail_summary if observation.violated else check.pass_summary
                     events.extend(event.model_copy(update={"test_id": check.id}) for event in observation.events)
@@ -75,7 +77,7 @@ async def assess(
                 test_name=check.name, status=status, assessment_mode=check.mode,
                 timestamp=datetime.now(timezone.utc), evidence=Evidence(summary=summary),
                 impact=check.impact, exposure=exposure, confidence="HIGH" if status in VALID else None,
-                remediation=check.remediation, test_version=check.version,
+                remediation=check.remediation, test_version=check.version, metrics=metrics,
                 confirmed_critical=status == Status.FAIL and check.critical_on_failure,
             ))
 

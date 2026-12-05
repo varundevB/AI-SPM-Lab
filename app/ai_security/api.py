@@ -7,10 +7,11 @@ from fastapi import APIRouter, HTTPException, Query, Request, Response
 from starlette.concurrency import run_in_threadpool
 
 from app.ai_security.contracts import (
-    AssessmentRequest, Module, Profile, RuntimeEvent, Status, TestResult,
+    AssessmentRequest, Module, Profile, RuntimeEvent, Status, SystemType, TestResult,
 )
+from app.ai_security.local_model import LocalModelAdapter, model_demo_asset
 from app.ai_security.orchestrator import assess
-from app.ai_security.registry import DEFAULT_REGISTRY
+from app.ai_security.registry import DEFAULT_REGISTRY, MEASUREMENTS
 from app.ai_security.scoring import PostureScore, score
 from app.ai_security.simulator import FixtureAdapter, demo_asset
 from app.ai_security.storage import Assessment, AssessmentSummary
@@ -27,8 +28,11 @@ def saved(request: Request, assessment_id: UUID) -> Assessment:
 
 
 async def run(asset: Asset, profile: Profile) -> Assessment:
-    evidence = await assess(asset, FixtureAdapter(profile), profile)
-    return Assessment(evidence=evidence, score=score(evidence.modules, evidence.results))
+    adapter = LocalModelAdapter(profile) if asset.ai_security.system_type == SystemType.ML_MODEL else FixtureAdapter(profile)
+    evidence = await assess(asset, adapter, profile)
+    return Assessment(
+        evidence=evidence, score=score(evidence.modules, evidence.results, measurements=MEASUREMENTS),
+    )
 
 
 def comparison(baseline: Assessment, target: Assessment) -> dict:
@@ -100,7 +104,15 @@ async def start(asset_id: UUID, payload: AssessmentRequest, request: Request, re
 
 @router.post("/demo", status_code=201)
 async def demo(request: Request) -> dict:
-    asset = demo_asset()
+    return await run_demo(request, demo_asset())
+
+
+@router.post("/demo/model", status_code=201)
+async def model_demo(request: Request) -> dict:
+    return await run_demo(request, model_demo_asset())
+
+
+async def run_demo(request: Request, asset: Asset) -> dict:
     baseline = await run(asset, Profile.BASELINE)
     protected = await run(asset, Profile.PROTECTED)
     changes = comparison(baseline, protected)
