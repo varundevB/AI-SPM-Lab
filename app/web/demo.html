@@ -119,6 +119,14 @@
           <p>A verified fix means the same condition passed on the illustrative retest. The scenario includes remaining findings and incomplete checks to show how the workspace tracks them.</p>
         </div>
       </details>
+      <section class="section card demo-report" aria-labelledby="report-title">
+        <div class="heading"><div><h2 id="report-title">Executive assessment report</h2><p class="hint">A plain-language interpretation of the selected snapshot.</p></div><button class="button" id="generate-report" type="button">Generate assessment report</button></div>
+        <article id="executive-report" class="demo-report-content" aria-live="polite" hidden></article>
+        <div class="controls" id="report-actions" hidden>
+          <button class="button secondary" id="download-report" type="button">Download report</button>
+          <button class="button secondary" id="print-report" type="button">Print / save report</button>
+        </div>
+      </section>
     </main>
   </div>
 </body>

@@ -311,8 +311,75 @@ for (const control of document.querySelectorAll('[name="snapshot"]')) {
   control.addEventListener("change", () => {
     snapshot = control.value;
     renderSnapshot();
+    if (!byId("executive-report").hidden) renderExecutiveReport();
   });
 }
+function buildExecutiveReport() {
+  const totals = metricsFor(snapshot);
+  const other = metricsFor(snapshot === "retest" ? "baseline" : "retest");
+  const remaining = dimensions.filter(({ finding }) => !finding.fixed);
+  const improvements = dimensions.filter(({ finding }) => finding.fixed);
+  const highest = [...remaining].sort((a, b) => b[snapshot].peak - a[snapshot].peak)[0];
+  const reportDate = fullDate.format(Date.now());
+  const change = ((totals.coverage - other.coverage) * 100).toFixed(1);
+  const remainingChecks = totals.applicable - totals.measured;
+  const sections = [
+    ["Executive summary", [
+      `NovaRetail evaluated ${assets.length} illustrative AI assets across four departments. This snapshot measured ${totals.measured} of ${totals.applicable} applicable checks (${percent.format(totals.coverage)}), compared with ${percent.format(other.coverage)} in the other snapshot. The peak vulnerability score moved from ${other.peak} to ${totals.peak} out of 100. High-risk observations changed from ${other.high} to ${totals.high}.`,
+      `${snapshot === "retest" ? "The demonstrator shows a later remediation stage, not proof that every system is secure." : "The demonstrator shows an initial assessment stage, with follow-up work still required."}`,
+    ]],
+    ["What changed", [
+      `Assessment coverage moved ${change >= 0 ? "up" : "down"} by ${Math.abs(change).toFixed(1)} percentage points between snapshots, with valid retest evidence recorded for the same applicable checks.`,
+      ...improvements.map(({ finding }) => `Verified improvement: ${finding.title} on ${finding.asset}. ${finding.after}`),
+    ]],
+    ["What still needs attention", [
+      ...remaining.map(({ finding }) => `${finding.title} on ${finding.asset}: ${finding.action}`),
+      `${remainingChecks} applicable checks are still unmeasured. They are shown as unassessed, not as passing or secure. ${highest.finding.title} remains the highest currently observed group-level risk in this sample.`,
+      `The baseline may differ from the retest in available coverage, timestamps, or execution errors. These details are part of the result and must not be hidden by a single overall score.`,
+    ]],
+    ["Interpretation and next steps", [
+      `Start with ${highest.finding.asset}: ${highest.finding.action}`,
+      "Review the failed and unassessed checks with the named owners. Retain passing controls in the regression process and rerun the same authorized checks after remediation.",
+      "Good task completion and resistance to attacks are separate measures; never infer that refusing tasks alone is secure.",
+    ]],
+    ["Evidence boundaries", [
+      "NovaRetail is fictional and this is illustrative demo data. It is not an assessment of a live retail company, its staff, customers or production systems.",
+      "Do not use these illustrative results alone to claim 100% security or complete assessment coverage. Actual report fields, evidence types, and limitations remain available in the main dashboard.",
+    ]],
+  ];
+  return { date: reportDate, snapshot, title: `NovaRetail ${snapshots[snapshot].name} · illustrative security assessment report`, sections };
+}
+
+function renderExecutiveReport() {
+  const report = buildExecutiveReport();
+  const output = byId("executive-report");
+  const content = [element("h3", report.title), element("p", `Report prepared ${report.date} · NovaRetail illustrative demonstration`, "hint")];
+  for (const [title, lines] of report.sections) {
+    const heading = element("h4", title);
+    const list = element("ul");
+    for (const line of lines) list.append(element("li", line));
+    content.push(heading, list);
+  }
+  output.replaceChildren(...content);
+  output.hidden = false;
+  byId("report-actions").hidden = false;
+}
+
+function downloadExecutiveReport() {
+  const report = buildExecutiveReport();
+  const lines = [`# ${report.title}`, "", `Report prepared: ${report.date}`, "", ...report.sections.flatMap(([title, items]) => [`## ${title}`, "", ...items.map((item) => `- ${item}`), ""])];
+  const blob = new Blob([lines.join("\n")], { type: "text/markdown;charset=utf-8" });
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = `novaretail-${report.snapshot}-assessment-report.md`;
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+byId("generate-report").addEventListener("click", renderExecutiveReport);
+byId("download-report").addEventListener("click", downloadExecutiveReport);
+byId("print-report").addEventListener("click", () => window.print());
 byId("finding-filter").addEventListener("change", renderFindings);
 byId("nav-toggle").addEventListener("click", () => {
   document.body.classList.toggle("mini");

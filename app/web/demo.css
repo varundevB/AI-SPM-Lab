@@ -41,6 +41,18 @@ body.demo { background: #f6f5fa; }
 .demo-filter select { padding: 6px 9px; border: 1px solid var(--line); border-radius: 5px; background: #fff; }
 .demo-bottom { align-items: start; }
 #activity-list time { color: var(--muted); font-size: 11px; white-space: nowrap; }
+.demo-report-content { border-top: 1px solid var(--line); margin-top: 16px; padding-top: 8px; }
+.demo-report-content h3 { font-size: 20px; margin-top: 15px; }
+.demo-report-content h4 { margin-top: 17px; color: #49416f; }
+.demo-report-content li { margin: 8px 0; max-width: 100ch; }
+.demo-report-content li::marker { color: var(--purple); }
+#report-actions { margin-top: 17px; border-top: 1px solid var(--line); padding-top: 14px; }
+@media print {
+  body.demo * { visibility: hidden; }
+  .demo-report, .demo-report * { visibility: visible; }
+  .demo-report { position: absolute; inset: 12px; border: 0; box-shadow: none; }
+  .demo-report .heading, #report-actions, #generate-report { display: none; }
+}
 @media (max-width: 1160px) { .demo-kpis { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
 @media (max-width: 920px) {
   .demo-width { width: calc(100% - 30px); }
