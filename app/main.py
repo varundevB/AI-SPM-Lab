@@ -18,6 +18,7 @@ from app.ai_security.api import router as ai_security_router
 from app.ai_security.cloud import CloudJobs, router as cloud_router
 from app.ai_security.unified import UnifiedJobs, router as unified_router
 from app.checks import AssetChecks, evaluate_asset
+from app.enterprise import router as enterprise_router
 from app.evaluations import FixtureRequest, evaluate_fixtures
 from app.inventory import InventoryStore
 from app.exports import inventory_csv, scan_csv
@@ -280,6 +281,7 @@ def create_app(database_path: str | Path | None = None) -> FastAPI:
     application.include_router(ai_security_router)
     application.include_router(cloud_router)
     application.include_router(unified_router)
+    application.include_router(enterprise_router)
 
     web_directory = Path(__file__).with_name("web")
     application.mount("/static", StaticFiles(directory=web_directory), name="static")
@@ -297,7 +299,11 @@ def create_app(database_path: str | Path | None = None) -> FastAPI:
 
     @application.get("/", include_in_schema=False)
     def dashboard() -> FileResponse:
-        return dashboard_page("assessment.html")
+        return dashboard_page("workspace.html")
+
+    @application.get("/workspace", include_in_schema=False)
+    def workspace() -> FileResponse:
+        return dashboard_page("workspace.html")
 
     @application.get("/workbench", include_in_schema=False)
     def workbench() -> FileResponse:

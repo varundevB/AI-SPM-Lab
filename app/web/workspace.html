@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light"><title>Enterprise AI Security · AI-SPM Lab</title>
+  <link rel="icon" href="/static/icon.svg" type="image/svg+xml"><link rel="stylesheet" href="/static/workspace.css">
+  <script src="/static/workspace.js" defer></script>
+</head>
+<body>
+  <a class="skip" href="#content">Skip to workspace</a>
+  <div class="shell">
+    <button class="nav-toggle" id="nav-toggle" aria-label="Toggle navigation">☰</button>
+    <aside class="sidebar" id="sidebar">
+      <a class="brand" href="#/overview"><span class="brand-icon">✦</span><span><strong>AI-SPM<span class="lab">LAB</span></strong><small>Enterprise AI Security</small></span></a>
+      <div class="environment"><span class="status-dot"></span><span>NOVARETAIL<small>Reference demonstration</small></span></div>
+      <nav aria-label="Main navigation">
+        <p class="nav-group">Workspace</p>
+        <a data-route="overview" href="#/overview"><span>▦</span>Security overview</a>
+        <a data-route="architecture" href="#/architecture"><span>⌘</span>Enterprise architecture</a>
+        <a data-route="assets" href="#/assets"><span>▤</span>AI asset inventory</a>
+        <p class="nav-group">AI security</p>
+        <a data-route="vulnerabilities" href="#/vulnerabilities"><span>◇</span>Vulnerability centre</a>
+        <div class="vulnerability-links">
+          <a data-route="vulnerability/V01" href="#/vulnerability/V01">V01 <span>Prompt injection</span></a>
+          <a data-route="vulnerability/V02" href="#/vulnerability/V02">V02 <span>Sensitive data leakage</span></a>
+          <a data-route="vulnerability/V03" href="#/vulnerability/V03">V03 <span>Excessive agency</span></a>
+          <a data-route="vulnerability/V04" href="#/vulnerability/V04">V04 <span>Data &amp; model poisoning</span></a>
+          <a data-route="vulnerability/V05" href="#/vulnerability/V05">V05 <span>AI supply chain</span></a>
+          <a data-route="vulnerability/V06" href="#/vulnerability/V06">V06 <span>Output handling</span></a>
+          <a data-route="vulnerability/V07" href="#/vulnerability/V07">V07 <span>Adversarial ML</span></a>
+          <a data-route="vulnerability/V08" href="#/vulnerability/V08">V08 <span>Model integrity</span></a>
+        </div>
+        <a data-route="findings" href="#/findings"><span>⚑</span>Findings &amp; remediation</a>
+        <a data-route="assessment-centre" href="#/assessment-centre"><span>▷</span>Assessment centre</a>
+        <p class="nav-group">Management</p>
+        <a data-route="configuration" href="#/configuration"><span>☷</span>Configuration scans</a>
+        <a data-route="reports" href="#/reports"><span>◷</span>Reports &amp; history</a>
+        <a data-route="integrations" href="#/integrations"><span>⇄</span>Integrations</a>
+        <a href="/docs"><span>↗</span>API documentation</a>
+      </nav>
+      <div class="sidebar-footer">Secure observations, clear limits.<span>Fixtures &amp; benchmarks are labelled.</span></div>
+    </aside>
+    <main class="workspace" id="content">
+      <header class="topbar"><div><p class="eyebrow" id="breadcrumb">Workspace / Security overview</p><h1 id="page-title">AI-SPM Lab — Enterprise AI Security</h1></div><div class="workspace-badge"><span class="status-dot"></span>NovaRetail reference environment</div></header>
+      <div id="app" aria-live="polite"><div class="loading">Loading saved security evidence…</div></div>
+    </main>
+  </div>
+  <dialog id="evidence-dialog"><button class="dialog-close" id="dialog-close" aria-label="Close">×</button><div id="dialog-content"></div></dialog>
+</body>
+</html>
