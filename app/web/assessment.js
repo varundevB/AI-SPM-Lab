@@ -73,7 +73,7 @@ async function request(path, options) {
 }
 
 function syncControls() {
-  for (const id of ["history", "baseline", "history-button", "export-button", "rerun-button"]) {
+  for (const id of ["history", "baseline", "history-button", "export-button"]) {
     $(id).disabled = state.busy;
   }
   $("compare-button").disabled = state.busy || !$("baseline").value;
@@ -130,7 +130,7 @@ function renderOverview({ evidence, score }) {
     ? "Overall model security risk"
     : "Overall AI application risk";
   $("basis").textContent = `${readable(evidence.basis)} assessment`;
-  $("rerun-button").hidden = Boolean(benchmark || external);
+
   $("basis").hidden = false;
   $("score-status").textContent = {
     AVAILABLE: "Assessment complete", PROVISIONAL: "Provisional score", UNAVAILABLE: "Score unavailable",
@@ -402,14 +402,6 @@ $("compare-button").addEventListener("click", () => act(async () => {
   renderComparison(record, target, comparison);
 }, "Comparing saved evidence…"));
 
-$("rerun-button").addEventListener("click", () => act(async () => {
-  const { asset_id, profile } = state.run.evidence;
-  const run = await request(`/ai-security/assets/${encodeURIComponent(asset_id)}/assessments`, {
-    method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ profile }),
-  });
-  await refreshHistory();
-  display(run);
-}, "Re-running the selected profile…"));
 
 $("export-button").addEventListener("click", () => {
   const file = new Blob([JSON.stringify(state.run, null, 2)], { type: "application/json" });
@@ -458,158 +450,3 @@ act(async () => {
     }
   }
 }, "Loading application assessments…");
-
-const cloudPath = "/ai-security/cloud/art";
-const cloud = { busy: false, timer: null, active: null };
-
-async function refreshCloud() {
-  clearTimeout(cloud.timer);
-  try {
-    const service = await request(cloudPath);
-    if (!service.enabled) return;
-    $("cloud-art").hidden = false;
-    const job = service.latest;
-    const active = job && ["queued", "running", "saving"].includes(job.status);
-    cloud.active = active ? job.id : null;
-    const stage = job ? {
-      queued: "Queued", running: "Running", saving: "Saving measured evidence",
-      complete: "Completed", cancelled: "Cancelled", error: "Execution failed",
-    }[job.status] : "No runs yet";
-    $("cloud-art-status").textContent = `${service.worker_ready ? "ART worker ready" : "ART worker unavailable"} · ${stage}`;
-    $("cloud-art-run").disabled = cloud.busy || active || !service.worker_ready;
-    $("cloud-art-cancel").hidden = !active;
-    $("cloud-art-cancel").disabled = cloud.busy;
-    const result = $("cloud-art-result");
-    result.hidden = !job?.assessment_id;
-    if (job?.assessment_id) result.href = `/assessment?run=${encodeURIComponent(job.assessment_id)}`;
-    cloud.timer = setTimeout(refreshCloud, active ? 1000 : 8000);
-  } catch {
-    if (!$("cloud-art").hidden) {
-      $("cloud-art-run").disabled = true;
-      $("cloud-art-status").textContent = "Cloud benchmark status is temporarily unavailable.";
-      cloud.timer = setTimeout(refreshCloud, 5000);
-    }
-  }
-}
-
-async function changeCloud(action) {
-  if (cloud.busy) return;
-  cloud.busy = true;
-  $("cloud-art-run").disabled = true;
-  $("cloud-art-cancel").disabled = true;
-  try {
-    await action();
-    notice("");
-  } catch (error) {
-    notice(error.message || "Cloud benchmark request could not be completed.", true);
-  } finally {
-    cloud.busy = false;
-    await refreshCloud();
-  }
-}
-
-$("cloud-art-run").addEventListener("click", () => changeCloud(
-  () => request(`${cloudPath}/jobs`, { method: "POST" }),
-));
-$("cloud-art-cancel").addEventListener("click", () => changeCloud(
-  () => request(`${cloudPath}/jobs/${encodeURIComponent(cloud.active)}`, { method: "DELETE" }),
-));
-refreshCloud();
-
-const unifiedPath = "/ai-security/unified";
-const unified = { options: [], timer: null, busy: false, active: null };
-
-function syncUnifiedPlan() {
-  const asset = unified.options.find((item) => item.id === $("unified-asset").value);
-  const selected = asset?.options.find((item) => item.profile === $("unified-profile").value);
-  if (!selected) return;
-  $("unified-requests").value = selected.max_requests;
-  $("unified-tokens").value = selected.max_total_tokens;
-  $("unified-requests").max = selected.max_requests;
-  $("unified-tokens").max = selected.max_total_tokens;
-  $("unified-budget").textContent = `Up to ${selected.scenarios} inference scenarios when supported · ${selected.timeout_seconds}s timeout · ${selected.plan.tasks.join(", ")}`;
-  const supported = selected.plan.tasks.length > 0;
-  $("unified-run").disabled = unified.busy || Boolean(unified.active) || !supported;
-}
-
-async function refreshUnified() {
-  clearTimeout(unified.timer);
-  try {
-    const latest = await request(`${unifiedPath}/jobs/latest`);
-    const job = latest.latest;
-    const active = job && ["queued", "running", "saving"].includes(job.status);
-    unified.active = active ? job.id : null;
-    const label = job ? {
-      queued: "Queued", running: "Executing", saving: "Validating and saving evidence",
-      complete: "Completed", partial: "Completed with execution errors", error: "Execution failed", cancelled: "Cancelled",
-    }[job.status] : "No unified runs yet";
-    const workers = Object.entries(latest.worker_ready).map(([mode, ready]) => `${mode} ${ready ? "ready" : "offline"}`).join(" · ");
-    $("unified-status").textContent = `${workers} · ${label}`;
-    $("unified-cancel").hidden = !active;
-    $("unified-cancel").disabled = unified.busy;
-    const links = (job?.assessment_ids || []).map((id, index) => {
-      const link = node("a", `View saved assessment ${index + 1}`);
-      link.href = `/assessment?run=${encodeURIComponent(id)}`;
-      return link;
-    });
-    $("unified-results").replaceChildren(...links);
-    syncUnifiedPlan();
-    unified.timer = setTimeout(refreshUnified, active ? 1000 : 8000);
-  } catch {
-    $("unified-status").textContent = "Unified assessment status is temporarily unavailable.";
-    $("unified-run").disabled = true;
-    unified.timer = setTimeout(refreshUnified, 5000);
-  }
-}
-
-async function initialiseUnified() {
-  try {
-    const configuration = await request(`${unifiedPath}/options`);
-    unified.options = configuration.assets.filter((asset) => asset.options.some((item) => item.plan.tasks.length));
-    if (!unified.options.length) return;
-    $("unified-cloud").hidden = false;
-    const choices = unified.options.map((asset) => new Option(`${asset.name} · ${asset.options[0].plan.tasks.join(", ")}`, asset.id));
-    $("unified-asset").replaceChildren(...choices);
-    syncUnifiedPlan();
-    await refreshUnified();
-  } catch {
-    // Unified cloud jobs are an optional service; imported and synthetic views remain available.
-  }
-}
-
-$("unified-asset").addEventListener("change", syncUnifiedPlan);
-$("unified-profile").addEventListener("change", syncUnifiedPlan);
-$("unified-form").addEventListener("submit", async (event) => {
-  event.preventDefault();
-  if (unified.busy || unified.active) return;
-  unified.busy = true;
-  syncUnifiedPlan();
-  try {
-    const body = { asset_id: $("unified-asset").value, profile: $("unified-profile").value };
-    const requests = Number($("unified-requests").value);
-    const tokens = Number($("unified-tokens").value);
-    if (requests > 0) body.max_requests = requests;
-    if (tokens > 0) body.max_total_tokens = tokens;
-    await request(`${unifiedPath}/jobs`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
-    notice("");
-  } catch (error) {
-    notice(error.message || "The assessment could not be started.", true);
-  } finally {
-    unified.busy = false;
-    await refreshUnified();
-  }
-});
-$("unified-cancel").addEventListener("click", async () => {
-  if (unified.busy || !unified.active) return;
-  unified.busy = true;
-  try {
-    await request(`${unifiedPath}/jobs/${encodeURIComponent(unified.active)}`, { method: "DELETE" });
-    notice("");
-  } catch (error) {
-    notice(error.message || "The assessment could not be cancelled.", true);
-  } finally {
-    unified.busy = false;
-    await refreshUnified();
-  }
-});
-initialiseUnified();

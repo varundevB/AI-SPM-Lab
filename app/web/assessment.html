@@ -37,36 +37,7 @@
 
     <main id="assessment-main">
       <p class="notice" id="notice" role="status" hidden></p>
-      <section id="cloud-art" class="card cloud-panel" aria-labelledby="cloud-art-title" hidden>
-        <div>
-          <h2 id="cloud-art-title">Cloud benchmark</h2>
-          <p id="cloud-art-status" role="status"></p>
-        </div>
-        <div class="actions">
-          <button type="button" class="primary" id="cloud-art-run">Run ART benchmark</button>
-          <button type="button" id="cloud-art-cancel" hidden>Cancel benchmark</button>
-          <a id="cloud-art-result" hidden>View saved assessment</a>
-        </div>
-      </section>
-      <details id="unified-cloud" class="card cloud-panel" aria-labelledby="unified-title" hidden>
-        <summary><strong>Run a new cloud assessment</strong></summary>
-        <div>
-          <h2 id="unified-title">Unified cloud assessment</h2>
-          <p id="unified-status" role="status"></p>
-          <p id="unified-budget" class="subtle"></p>
-          <div id="unified-results" class="actions"></div>
-        </div>
-        <form id="unified-form" class="actions">
-          <label>Authorised asset<select id="unified-asset" required></select></label>
-          <label>Profile<select id="unified-profile">
-            <option value="quick">Quick</option><option value="standard">Standard</option><option value="deep">Deep</option>
-          </select></label>
-          <label>Request cap<input id="unified-requests" type="number" min="1" inputmode="numeric"></label>
-          <label>Token cap<input id="unified-tokens" type="number" min="1" inputmode="numeric"></label>
-          <button type="submit" class="primary" id="unified-run">Run assessment</button>
-          <button type="button" id="unified-cancel" hidden>Cancel assessment</button>
-        </form>
-      </details>
+      
       <section id="empty" class="card empty" aria-labelledby="empty-title" hidden>
         <h2 id="empty-title">Run a fixture assessment</h2>
         <p>Generate saved baseline and protected runs from synthetic data.</p>
@@ -90,7 +61,7 @@
             <div class="actions">
               <button type="button" id="history-button"><span aria-hidden="true">◷</span> Run history</button>
               <button type="button" id="export-button"><span aria-hidden="true">↓</span> Export JSON</button>
-              <button type="button" id="rerun-button" class="primary"><span aria-hidden="true">▷</span> Re-run assessment</button>
+              
             </div>
           </div>
         </div>
@@ -122,7 +93,7 @@
           <button type="button" data-view="vulnerabilities" aria-pressed="true"><span aria-hidden="true">◇</span> Vulnerability assessment</button>
           <button type="button" data-view="history" aria-pressed="false"><span aria-hidden="true">◷</span> Run history &amp; retest</button>
           <button type="button" data-view="findings" aria-pressed="false"><span aria-hidden="true">⚑</span> Findings &amp; remediation</button>
-          <button type="button" data-view="runtime" aria-pressed="false"><span aria-hidden="true">▤</span> Runtime decisions</button>
+          
         </nav>
 
         <div id="view-vulnerabilities" class="results-grid">
@@ -152,16 +123,14 @@
             <button type="button" id="compare-button" disabled>Compare runs</button>
           </div>
           <div id="comparison" class="comparison" hidden></div>
-          <div class="actions demo-actions">
-            <button type="button" data-demo="/ai-security/demo">Run e-commerce demo</button>
-            <button type="button" data-demo="/ai-security/demo/model">Run model demo</button>
-          </div>
+          
         </section>
 
         <section id="view-findings" class="card view-panel" aria-labelledby="findings-title" hidden>
           <div class="section-heading"><h2 id="findings-title">Findings &amp; remediation</h2></div>
           <div id="findings-list" class="record-list"></div>
         </section>
+        
         <section id="view-runtime" class="card view-panel" aria-labelledby="runtime-title" hidden>
           <div class="section-heading"><h2 id="runtime-title">Runtime decisions</h2><p>Structured decisions from the selected run.</p></div>
           <div id="runtime-list" class="record-list"></div>
