@@ -12,6 +12,9 @@ from app.models import Asset, AssetCreate
 from app.scans import Scan, ScanSummary, build_scan
 
 
+_SELECT_ASSET = "SELECT record FROM assets WHERE id = ?"
+
+
 class InventoryStore:
     """Persist validated asset records without contacting model endpoints."""
 
@@ -62,42 +65,39 @@ class InventoryStore:
             connection.execute("SELECT id, created_at, record FROM assets LIMIT 1").fetchone()
             connection.execute("SELECT id, asset_id, created_at, record FROM scans LIMIT 1").fetchone()
 
-    @staticmethod
-    def asset_filter(q=None, asset_type=None, environment=None) -> tuple[str, tuple]:
-        clauses, values = [], []
-        if q and q.strip():
-            fields = ("name", "owner", "provider", "model_name")
-            clauses.append("(" + " OR ".join(
-                f"instr(lower(coalesce(json_extract(record, '$.{field}'), '')), lower(?)) > 0"
-                for field in fields
-            ) + ")")
-            values.extend([q.strip()] * len(fields))
-        for field, value in (("asset_type", asset_type), ("environment", environment)):
-            if value is not None:
-                clauses.append(f"json_extract(record, '$.{field}') = ?")
-                values.append(value)
-        return (" WHERE " + " AND ".join(clauses) if clauses else ""), tuple(values)
-
     def list(self, limit: int = 50, offset: int = 0, *, q=None, asset_type=None, environment=None) -> list[Asset]:
-        where, values = self.asset_filter(q, asset_type, environment)
+        search = q.strip() if q else ""
         with self._connection() as connection:
             rows = connection.execute(
-                "SELECT record FROM assets" + where + " ORDER BY created_at, id LIMIT ? OFFSET ?",
-                (*values, limit, offset),
+                """
+                SELECT record
+                FROM assets
+                WHERE (:search = '' OR
+                       instr(lower(json_extract(record, '$.name')), lower(:search)) > 0 OR
+                       instr(lower(json_extract(record, '$.owner')), lower(:search)) > 0 OR
+                       instr(lower(json_extract(record, '$.provider')), lower(:search)) > 0 OR
+                       instr(lower(json_extract(record, '$.model_name')), lower(:search)) > 0)
+                  AND (:asset_type IS NULL OR json_extract(record, '$.asset_type') = :asset_type)
+                  AND (:environment IS NULL OR json_extract(record, '$.environment') = :environment)
+                ORDER BY created_at, id
+                LIMIT :limit OFFSET :offset
+                """,
+                {"search": search, "asset_type": asset_type, "environment": environment,
+                 "limit": limit, "offset": offset},
             ).fetchall()
         return [Asset.model_validate_json(row[0]) for row in rows]
 
     def get(self, asset_id: UUID) -> Asset | None:
         with self._connection() as connection:
             row = connection.execute(
-                "SELECT record FROM assets WHERE id = ?", (str(asset_id),)
+                _SELECT_ASSET, (str(asset_id),)
             ).fetchone()
         return None if row is None else Asset.model_validate_json(row[0])
 
     def replace(self, asset_id: UUID, payload: AssetCreate) -> Asset | None:
         with self._connection() as connection:
             row = connection.execute(
-                "SELECT record FROM assets WHERE id = ?", (str(asset_id),)
+                _SELECT_ASSET, (str(asset_id),)
             ).fetchone()
             if row is None:
                 return None
@@ -125,7 +125,7 @@ class InventoryStore:
             # Keep the asset read and saved observation in the same write transaction.
             connection.execute("BEGIN IMMEDIATE")
             row = connection.execute(
-                "SELECT record FROM assets WHERE id = ?", (str(asset_id),)
+                _SELECT_ASSET, (str(asset_id),)
             ).fetchone()
             if row is None:
                 return None

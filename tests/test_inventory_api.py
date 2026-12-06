@@ -167,6 +167,11 @@ class InventoryAPITests(unittest.TestCase):
         self.assertEqual(set(schema["paths"]["/assets"]), {"get", "post"})
         self.assertEqual(set(schema["paths"]["/assets/{asset_id}"]), {"get", "put", "delete"})
         self.assertEqual(set(schema["paths"]["/assets/{asset_id}/checks"]), {"get"})
+        comparison = schema["paths"]["/scans/{scan_id}/comparison"]["get"]["responses"]
+        self.assertEqual(comparison["404"]["description"], "Scan not found")
+        self.assertIn("409", comparison)
+        report = schema["paths"]["/scans/{scan_id}/report"]["get"]["responses"]
+        self.assertEqual(report["404"]["description"], "Scan not found")
 
     def test_configuration_persists_and_checks_are_available_after_restart(self):
         config = {"authentication_enabled": True, "internet_exposed": False, "permissions": ["read", "read"]}

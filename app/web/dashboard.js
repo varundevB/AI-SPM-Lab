@@ -153,11 +153,12 @@ async function loadAssets() {
       row.append(name, owner, controls);
       $("asset-rows").append(row);
     }
+    const emptyMessage = Object.keys(state.inventoryFilters).length
+      ? "No assets match these filters. Clear filters or change your search."
+      : "No assets here yet. Add one below to begin.";
     $("asset-state").textContent = visible.length
       ? "Select an asset to review its declarations."
-      : Object.keys(state.inventoryFilters).length
-        ? "No assets match these filters. Clear filters or change your search."
-        : "No assets here yet. Add one below to begin.";
+      : emptyMessage;
     pageControls("assets", offset, visible.length, rows.length > PAGE);
     if ($("notice").dataset.source === "assets") $("notice").hidden = true;
   } catch (error) {
@@ -304,8 +305,9 @@ function renderEvidence(evaluation, name, scan = null) {
     ? `Saved scan ${scan.id} · ${new Date(scan.created_at).toLocaleString()}`
     : "Current declaration checks · not saved";
   const summary = evaluation.summary;
+  const unknownControls = summary.unknown === 1 ? "control" : "controls";
   $("evidence-note").textContent = summary.unknown
-    ? `${summary.unknown} control${summary.unknown === 1 ? "" : "s"} unknown. Zero findings would not mean a complete assessment.`
+    ? `${summary.unknown} ${unknownControls} unknown. Zero findings would not mean a complete assessment.`
     : "Results describe the recorded configuration baseline, not live security assurance.";
   $("check-counts").replaceChildren(
     badge("pass", `${summary.passed} passed`),
@@ -454,11 +456,12 @@ async function loadScans() {
       row.append(name, time, outcomes, control);
       $("scan-rows").append(row);
     }
+    const emptyMessage = Object.keys(state.scanFilters).length || state.filter
+      ? "No saved observations match these filters. Clear filters or choose another name."
+      : "No saved scans here yet. Select an asset and save a scan.";
     $("scan-state").textContent = visible.length
       ? "Saved observations retain the declarations captured at that time."
-      : Object.keys(state.scanFilters).length || state.filter
-        ? "No saved observations match these filters. Clear filters or choose another name."
-        : "No saved scans here yet. Select an asset and save a scan.";
+      : emptyMessage;
     pageControls("scans", offset, visible.length, rows.length > PAGE);
     if ($("notice").dataset.source === "scans") $("notice").hidden = true;
   } catch (error) {
@@ -575,7 +578,7 @@ $("delete-asset").addEventListener("click", () => {
   if (
     !asset ||
     state.busy ||
-    !window.confirm(
+    !globalThis.confirm(
       "Delete this inventory asset? Saved scans will remain available.",
     )
   )
@@ -643,6 +646,4 @@ $("run-fixtures").addEventListener("click", () =>
   }),
 );
 syncForm();
-loadOverview();
-loadAssets();
-loadScans();
+await Promise.all([loadOverview(), loadAssets(), loadScans()]);

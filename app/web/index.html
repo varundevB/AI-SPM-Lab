@@ -7,7 +7,7 @@
     <title>AI-SPM Lab · Security workspace</title>
     <link rel="icon" href="/static/icon.svg" type="image/svg+xml" />
     <link rel="stylesheet" href="/static/dashboard.css" />
-    <script src="/static/dashboard.js" defer></script>
+    <script type="module" src="/static/dashboard.js"></script>
   </head>
   <body>
     <a class="skip" href="#main">Skip to workspace</a>
@@ -103,7 +103,7 @@
             </div>
           </div>
           <div id="selected-asset" class="selection" hidden>
-            <h3 id="selected-name"></h3>
+            <h3 id="selected-name">Selected asset</h3>
             <p id="selected-id" class="identifier"></p>
             <div class="actions">
               <button id="check-asset" type="button">Check declarations</button
@@ -263,7 +263,7 @@
             below.
           </p>
           <div id="evidence" hidden>
-            <h3 id="evidence-name"></h3>
+            <h3 id="evidence-name">Selected evidence</h3>
             <p id="evidence-meta" class="identifier"></p>
             <p id="evidence-note" class="muted"></p>
             <div id="check-counts" class="counts"></div>

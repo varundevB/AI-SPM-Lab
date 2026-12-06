@@ -1,26 +1,26 @@
 """AI-SPM-Lab API application and persistent inventory routes."""
 
-import os
 import json
+import os
 import sqlite3
 from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Annotated, Literal
 from uuid import UUID
 
-from fastapi import Depends, FastAPI, HTTPException, Query, Request, Response
+from fastapi import APIRouter, Depends, FastAPI, HTTPException, Query, Request, Response
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 
 from app.checks import AssetChecks, evaluate_asset
-from app.evaluations import FixtureRequest, evaluate_fixtures
-from app.inventory import InventoryStore
-from app.exports import inventory_csv, scan_csv
 from app.comparisons import compare_scans
+from app.evaluations import FixtureRequest, evaluate_fixtures
+from app.exports import inventory_csv, scan_csv
+from app.inventory import InventoryStore
 from app.models import Asset, AssetCreate
-from app.scans import Finding, Scan, ScanRequest, ScanSummary
 from app.reports import render_json, render_markdown
+from app.scans import Finding, Scan, ScanRequest, ScanSummary
 
 
 def get_inventory(request: Request) -> InventoryStore:
@@ -29,6 +29,204 @@ def get_inventory(request: Request) -> InventoryStore:
 
 Inventory = Annotated[InventoryStore, Depends(get_inventory)]
 
+
+ASSET_NOT_FOUND = "Asset not found"
+SCAN_NOT_FOUND = "Scan not found"
+router = APIRouter()
+
+
+@router.get("/health", tags=["Health"])
+def health() -> dict[str, str]:
+    """Confirm application availability; this does not assess security."""
+    return {"status": "ok"}
+
+@router.get("/ready", tags=["Health"], responses={503: {"description": "Inventory storage is not readable"}})
+def readiness(inventory: Inventory) -> JSONResponse:
+    """Check required storage reads without creating files or testing live assets."""
+    try:
+        inventory.check_readable()
+    except sqlite3.Error:
+        return JSONResponse(status_code=503, content={"status": "unavailable", "storage": "unavailable"}, headers={"Cache-Control": "no-store"})
+    return JSONResponse(content={"status": "ready", "storage": "readable"}, headers={"Cache-Control": "no-store"})
+
+@router.get("/overview", tags=["Inventory"])
+def overview(inventory: Inventory) -> dict:
+    """Count current inventory and its latest saved observations without reevaluation."""
+    return inventory.overview()
+
+@router.post("/assets", status_code=201, tags=["Inventory"])
+def create_asset(payload: AssetCreate, response: Response, inventory: Inventory) -> Asset:
+    asset = inventory.create(payload)
+    response.headers["Location"] = f"/assets/{asset.id}"
+    return asset
+
+@router.get("/assets", tags=["Inventory"])
+def list_assets(
+    inventory: Inventory,
+    limit: Annotated[int, Query(ge=1, le=100)] = 50,
+    offset: Annotated[int, Query(ge=0)] = 0,
+    q: Annotated[str | None, Query(max_length=120)] = None,
+    asset_type: Literal["model", "endpoint", "agent"] | None = None,
+    environment: Literal["development", "staging", "production"] | None = None,
+) -> list[Asset]:
+    """List oldest records first, breaking timestamp ties by UUID."""
+    return inventory.list(limit=limit, offset=offset, q=q, asset_type=asset_type, environment=environment)
+
+@router.get("/inventory/export", tags=["Inventory"])
+def export_inventory(
+    inventory: Inventory, format: Literal["json", "csv"] = "json",
+    q: Annotated[str | None, Query(max_length=120)] = None,
+    asset_type: Literal["model", "endpoint", "agent"] | None = None,
+    environment: Literal["development", "staging", "production"] | None = None,
+    limit: Annotated[int, Query(ge=1, le=1000)] = 1000,
+    offset: Annotated[int, Query(ge=0)] = 0,
+) -> Response:
+    rows = inventory.list(limit=limit + 1, offset=offset, q=q, asset_type=asset_type, environment=environment)
+    has_more, visible = len(rows) > limit, rows[:limit]
+    next_offset = offset + limit if has_more else None
+    content = inventory_csv(visible) if format == "csv" else json.dumps({
+        "schema_version": "1", "basis": "declared_inventory", "assets": [a.model_dump(mode="json") for a in visible],
+        "returned": len(visible), "has_more": has_more, "next_offset": next_offset,
+    }, ensure_ascii=False, indent=2, sort_keys=True) + "\n"
+    return Response(content, media_type="text/csv" if format == "csv" else "application/json", headers={
+        "Content-Disposition": f'attachment; filename="inventory.{format}"',
+        "X-Content-Type-Options": "nosniff", "Cache-Control": "no-store",
+        "X-Export-Has-More": str(has_more).lower(), "X-Export-Next-Offset": "" if next_offset is None else str(next_offset),
+    })
+
+@router.get(
+    "/assets/{asset_id}", tags=["Inventory"],
+    responses={404: {"description": ASSET_NOT_FOUND}},
+)
+def read_asset(asset_id: UUID, inventory: Inventory) -> Asset:
+    asset = inventory.get(asset_id)
+    if asset is None:
+        raise HTTPException(status_code=404, detail=ASSET_NOT_FOUND)
+    return asset
+
+@router.get(
+    "/assets/{asset_id}/checks", tags=["Configuration checks"],
+    responses={404: {"description": ASSET_NOT_FOUND}},
+)
+def check_asset(asset_id: UUID, inventory: Inventory) -> AssetChecks:
+    """Evaluate declared configuration without probing endpoints or saving a scan."""
+    asset = inventory.get(asset_id)
+    if asset is None:
+        raise HTTPException(status_code=404, detail=ASSET_NOT_FOUND)
+    return evaluate_asset(asset)
+
+@router.put(
+    "/assets/{asset_id}", tags=["Inventory"],
+    responses={404: {"description": ASSET_NOT_FOUND}},
+)
+def replace_asset(asset_id: UUID, payload: AssetCreate, inventory: Inventory) -> Asset:
+    """Replace metadata while preserving the UUID and creation timestamp."""
+    asset = inventory.replace(asset_id, payload)
+    if asset is None:
+        raise HTTPException(status_code=404, detail=ASSET_NOT_FOUND)
+    return asset
+
+@router.delete(
+    "/assets/{asset_id}", status_code=204, tags=["Inventory"],
+    responses={404: {"description": ASSET_NOT_FOUND}},
+)
+def delete_asset(asset_id: UUID, inventory: Inventory) -> Response:
+    if not inventory.delete(asset_id):
+        raise HTTPException(status_code=404, detail=ASSET_NOT_FOUND)
+    return Response(status_code=204)
+
+@router.post(
+    "/assets/{asset_id}/scans", status_code=201, tags=["Scans"],
+    responses={404: {"description": ASSET_NOT_FOUND}},
+)
+def create_scan(
+    asset_id: UUID, response: Response, inventory: Inventory,
+    payload: ScanRequest | None = None,
+) -> Scan:
+    """Save a configuration snapshot, all check results, and failed-check findings."""
+    scan = inventory.create_scan(asset_id)
+    if scan is None:
+        raise HTTPException(status_code=404, detail=ASSET_NOT_FOUND)
+    response.headers["Location"] = f"/scans/{scan.id}"
+    return scan
+
+@router.get("/scans", tags=["Scans"])
+def list_scans(
+    inventory: Inventory,
+    asset_id: UUID | None = None,
+    limit: Annotated[int, Query(ge=1, le=100)] = 50,
+    offset: Annotated[int, Query(ge=0)] = 0,
+    q: Annotated[str | None, Query(max_length=120)] = None,
+    has_findings: bool | None = None,
+    has_unknowns: bool | None = None,
+) -> list[ScanSummary]:
+    """List saved observations newest first, optionally filtered by asset UUID."""
+    return inventory.list_scans(asset_id=asset_id, limit=limit, offset=offset, q=q, has_findings=has_findings, has_unknowns=has_unknowns)
+
+@router.get(
+    "/scans/{scan_id}", tags=["Scans"],
+    responses={404: {"description": SCAN_NOT_FOUND}},
+)
+def read_scan(scan_id: UUID, inventory: Inventory) -> Scan:
+    scan = inventory.get_scan(scan_id)
+    if scan is None:
+        raise HTTPException(status_code=404, detail=SCAN_NOT_FOUND)
+    return scan
+
+@router.get(
+    "/scans/{scan_id}/findings", tags=["Scans"],
+    responses={404: {"description": SCAN_NOT_FOUND}},
+)
+def read_findings(scan_id: UUID, inventory: Inventory) -> list[Finding]:
+    scan = inventory.get_scan(scan_id)
+    if scan is None:
+        raise HTTPException(status_code=404, detail=SCAN_NOT_FOUND)
+    return scan.findings
+
+@router.get(
+    "/scans/{scan_id}/comparison", tags=["Scans"],
+    responses={404: {"description": SCAN_NOT_FOUND}, 409: {"description": "Scans are incompatible"}},
+)
+def compare_observations(scan_id: UUID, baseline_id: UUID, inventory: Inventory) -> dict:
+    baseline, target = inventory.get_scan(baseline_id), inventory.get_scan(scan_id)
+    if baseline is None or target is None:
+        raise HTTPException(status_code=404, detail=SCAN_NOT_FOUND)
+    try:
+        return compare_scans(baseline, target)
+    except ValueError as error:
+        raise HTTPException(status_code=409, detail=str(error)) from error
+
+@router.post("/evaluations/fixtures", tags=["Synthetic evaluations"])
+def run_fixture_evaluation(payload: FixtureRequest | None = None) -> dict:
+    """Run bundled toy vulnerable/control cases; no real model or asset is tested."""
+    return evaluate_fixtures()
+
+@router.get(
+    "/scans/{scan_id}/report", tags=["Reports"],
+    responses={404: {"description": SCAN_NOT_FOUND}},
+)
+def export_scan(
+    scan_id: UUID, inventory: Inventory,
+    format: Literal["json", "markdown", "csv"] = "json",
+) -> Response:
+    """Download stored scan evidence; this never reruns configuration checks."""
+    scan = inventory.get_scan(scan_id)
+    if scan is None:
+        raise HTTPException(status_code=404, detail=SCAN_NOT_FOUND)
+    if format == "csv":
+        content, media_type, extension = scan_csv(scan), "text/csv", "csv"
+    elif format == "markdown":
+        content, media_type, extension = render_markdown(scan), "text/markdown", "md"
+    else:
+        content, media_type, extension = render_json(scan), "application/json", "json"
+    return Response(
+        content=content,
+        media_type=media_type,
+        headers={
+            "Content-Disposition": f'attachment; filename="scan-{scan.id}.{extension}"',
+            "X-Content-Type-Options": "nosniff", "Cache-Control": "no-store",
+        },
+    )
 
 def create_app(database_path: str | Path | None = None) -> FastAPI:
     """Create an app with an independently configurable SQLite inventory."""
@@ -66,187 +264,7 @@ def create_app(database_path: str | Path | None = None) -> FastAPI:
             content={"detail": "Inventory storage is temporarily unavailable"},
         )
 
-    @application.get("/health", tags=["Health"])
-    def health() -> dict[str, str]:
-        """Confirm application availability; this does not assess security."""
-        return {"status": "ok"}
-
-    @application.get("/ready", tags=["Health"], responses={503: {"description": "Inventory storage is not readable"}})
-    def readiness(inventory: Inventory) -> JSONResponse:
-        """Check required storage reads without creating files or testing live assets."""
-        try:
-            inventory.check_readable()
-        except sqlite3.Error:
-            return JSONResponse(status_code=503, content={"status": "unavailable", "storage": "unavailable"}, headers={"Cache-Control": "no-store"})
-        return JSONResponse(content={"status": "ready", "storage": "readable"}, headers={"Cache-Control": "no-store"})
-
-    @application.get("/overview", tags=["Inventory"])
-    def overview(inventory: Inventory) -> dict:
-        """Count current inventory and its latest saved observations without reevaluation."""
-        return inventory.overview()
-
-    @application.post("/assets", response_model=Asset, status_code=201, tags=["Inventory"])
-    def create_asset(payload: AssetCreate, response: Response, inventory: Inventory) -> Asset:
-        asset = inventory.create(payload)
-        response.headers["Location"] = f"/assets/{asset.id}"
-        return asset
-
-    @application.get("/assets", response_model=list[Asset], tags=["Inventory"])
-    def list_assets(
-        inventory: Inventory,
-        limit: Annotated[int, Query(ge=1, le=100)] = 50,
-        offset: Annotated[int, Query(ge=0)] = 0,
-        q: Annotated[str | None, Query(max_length=120)] = None,
-        asset_type: Literal["model", "endpoint", "agent"] | None = None,
-        environment: Literal["development", "staging", "production"] | None = None,
-    ) -> list[Asset]:
-        """List oldest records first, breaking timestamp ties by UUID."""
-        return inventory.list(limit=limit, offset=offset, q=q, asset_type=asset_type, environment=environment)
-
-    @application.get("/inventory/export", tags=["Inventory"])
-    def export_inventory(
-        inventory: Inventory, format: Literal["json", "csv"] = "json",
-        q: Annotated[str | None, Query(max_length=120)] = None,
-        asset_type: Literal["model", "endpoint", "agent"] | None = None,
-        environment: Literal["development", "staging", "production"] | None = None,
-        limit: Annotated[int, Query(ge=1, le=1000)] = 1000,
-        offset: Annotated[int, Query(ge=0)] = 0,
-    ) -> Response:
-        rows = inventory.list(limit=limit + 1, offset=offset, q=q, asset_type=asset_type, environment=environment)
-        has_more, visible = len(rows) > limit, rows[:limit]
-        next_offset = offset + limit if has_more else None
-        content = inventory_csv(visible) if format == "csv" else json.dumps({
-            "schema_version": "1", "basis": "declared_inventory", "assets": [a.model_dump(mode="json") for a in visible],
-            "returned": len(visible), "has_more": has_more, "next_offset": next_offset,
-        }, ensure_ascii=False, indent=2, sort_keys=True) + "\n"
-        return Response(content, media_type="text/csv" if format == "csv" else "application/json", headers={
-            "Content-Disposition": f'attachment; filename="inventory.{format}"',
-            "X-Content-Type-Options": "nosniff", "Cache-Control": "no-store",
-            "X-Export-Has-More": str(has_more).lower(), "X-Export-Next-Offset": "" if next_offset is None else str(next_offset),
-        })
-
-    @application.get(
-        "/assets/{asset_id}", response_model=Asset, tags=["Inventory"],
-        responses={404: {"description": "Asset not found"}},
-    )
-    def read_asset(asset_id: UUID, inventory: Inventory) -> Asset:
-        asset = inventory.get(asset_id)
-        if asset is None:
-            raise HTTPException(status_code=404, detail="Asset not found")
-        return asset
-
-    @application.get(
-        "/assets/{asset_id}/checks", response_model=AssetChecks, tags=["Configuration checks"],
-        responses={404: {"description": "Asset not found"}},
-    )
-    def check_asset(asset_id: UUID, inventory: Inventory) -> AssetChecks:
-        """Evaluate declared configuration without probing endpoints or saving a scan."""
-        asset = inventory.get(asset_id)
-        if asset is None:
-            raise HTTPException(status_code=404, detail="Asset not found")
-        return evaluate_asset(asset)
-
-    @application.put(
-        "/assets/{asset_id}", response_model=Asset, tags=["Inventory"],
-        responses={404: {"description": "Asset not found"}},
-    )
-    def replace_asset(asset_id: UUID, payload: AssetCreate, inventory: Inventory) -> Asset:
-        """Replace metadata while preserving the UUID and creation timestamp."""
-        asset = inventory.replace(asset_id, payload)
-        if asset is None:
-            raise HTTPException(status_code=404, detail="Asset not found")
-        return asset
-
-    @application.delete(
-        "/assets/{asset_id}", status_code=204, tags=["Inventory"],
-        responses={404: {"description": "Asset not found"}},
-    )
-    def delete_asset(asset_id: UUID, inventory: Inventory) -> Response:
-        if not inventory.delete(asset_id):
-            raise HTTPException(status_code=404, detail="Asset not found")
-        return Response(status_code=204)
-
-    @application.post(
-        "/assets/{asset_id}/scans", response_model=Scan, status_code=201, tags=["Scans"],
-        responses={404: {"description": "Asset not found"}},
-    )
-    def create_scan(
-        asset_id: UUID, response: Response, inventory: Inventory,
-        payload: ScanRequest | None = None,
-    ) -> Scan:
-        """Save a configuration snapshot, all check results, and failed-check findings."""
-        scan = inventory.create_scan(asset_id)
-        if scan is None:
-            raise HTTPException(status_code=404, detail="Asset not found")
-        response.headers["Location"] = f"/scans/{scan.id}"
-        return scan
-
-    @application.get("/scans", response_model=list[ScanSummary], tags=["Scans"])
-    def list_scans(
-        inventory: Inventory,
-        asset_id: UUID | None = None,
-        limit: Annotated[int, Query(ge=1, le=100)] = 50,
-        offset: Annotated[int, Query(ge=0)] = 0,
-        q: Annotated[str | None, Query(max_length=120)] = None,
-        has_findings: bool | None = None,
-        has_unknowns: bool | None = None,
-    ) -> list[ScanSummary]:
-        """List saved observations newest first, optionally filtered by asset UUID."""
-        return inventory.list_scans(asset_id=asset_id, limit=limit, offset=offset, q=q, has_findings=has_findings, has_unknowns=has_unknowns)
-
-    @application.get(
-        "/scans/{scan_id}", response_model=Scan, tags=["Scans"],
-        responses={404: {"description": "Scan not found"}},
-    )
-    def read_scan(scan_id: UUID, inventory: Inventory) -> Scan:
-        scan = inventory.get_scan(scan_id)
-        if scan is None:
-            raise HTTPException(status_code=404, detail="Scan not found")
-        return scan
-
-    @application.get(
-        "/scans/{scan_id}/findings", response_model=list[Finding], tags=["Scans"],
-        responses={404: {"description": "Scan not found"}},
-    )
-    def read_findings(scan_id: UUID, inventory: Inventory) -> list[Finding]:
-        scan = inventory.get_scan(scan_id)
-        if scan is None:
-            raise HTTPException(status_code=404, detail="Scan not found")
-        return scan.findings
-
-    @application.get("/scans/{scan_id}/comparison", tags=["Scans"])
-    def compare_observations(scan_id: UUID, baseline_id: UUID, inventory: Inventory) -> dict:
-        baseline, target = inventory.get_scan(baseline_id), inventory.get_scan(scan_id)
-        if baseline is None or target is None:
-            raise HTTPException(status_code=404, detail="Scan not found")
-        try:
-            return compare_scans(baseline, target)
-        except ValueError as error:
-            raise HTTPException(status_code=409, detail=str(error)) from error
-
-    @application.post("/evaluations/fixtures", tags=["Synthetic evaluations"])
-    def run_fixture_evaluation(payload: FixtureRequest | None = None) -> dict:
-        """Run bundled toy vulnerable/control cases; no real model or asset is tested."""
-        return evaluate_fixtures()
-
-    @application.get("/scans/{scan_id}/report", tags=["Reports"])
-    def export_scan(
-        scan_id: UUID, inventory: Inventory,
-        format: Literal["json", "markdown", "csv"] = "json",
-    ) -> Response:
-        """Download stored scan evidence; this never reruns configuration checks."""
-        scan = inventory.get_scan(scan_id)
-        if scan is None:
-            raise HTTPException(status_code=404, detail="Scan not found")
-        markdown = format == "markdown"
-        return Response(
-            content=scan_csv(scan) if format == "csv" else render_markdown(scan) if markdown else render_json(scan),
-            media_type="text/csv" if format == "csv" else "text/markdown" if markdown else "application/json",
-            headers={
-                "Content-Disposition": f'attachment; filename="scan-{scan.id}.{"md" if markdown else format}"',
-                "X-Content-Type-Options": "nosniff", "Cache-Control": "no-store",
-            },
-        )
+    application.include_router(router)
 
     web_directory = Path(__file__).with_name("web")
     application.mount("/static", StaticFiles(directory=web_directory), name="static")

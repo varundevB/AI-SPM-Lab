@@ -25,17 +25,21 @@ def backup_database(database: str | Path, output: str | Path) -> dict:
             if time.monotonic() > deadline:
                 raise TimeoutError("Backup exceeded its time limit")
 
-        with closing(sqlite3.connect(source.as_uri() + "?mode=ro", uri=True)) as reader:
-            with closing(sqlite3.connect(destination)) as writer:
-                reader.backup(writer, pages=128, progress=progress, sleep=0.05)
-                if writer.execute("PRAGMA quick_check").fetchall() != [("ok",)]:
-                    raise ValueError("Backup integrity check failed")
-                counts = {table: writer.execute(f"SELECT count(*) FROM {table}").fetchone()[0] for table in ("assets", "scans")}
+        with (
+            closing(sqlite3.connect(source.as_uri() + "?mode=ro", uri=True)) as reader,
+            closing(sqlite3.connect(destination)) as writer,
+        ):
+            reader.backup(writer, pages=128, progress=progress, sleep=0.05)
+            if writer.execute("PRAGMA quick_check").fetchall() != [("ok",)]:
+                raise ValueError("Backup integrity check failed")
+            assets, scans = writer.execute(
+                "SELECT (SELECT count(*) FROM assets), (SELECT count(*) FROM scans)"
+            ).fetchone()
         digest = hashlib.sha256()
         with destination.open("rb") as stream:
             for block in iter(lambda: stream.read(1024 * 1024), b""):
                 digest.update(block)
-        return {"output": str(destination), **counts, "sha256": digest.hexdigest()}
+        return {"output": str(destination), "assets": assets, "scans": scans, "sha256": digest.hexdigest()}
     except BaseException:
         destination.unlink(missing_ok=True)
         raise
