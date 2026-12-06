@@ -718,7 +718,13 @@ async function loadAiHistory(selected = $("ai-history").value, baseline = $("ai-
   const records = await request(aiPath + "?limit=100");
   if (epoch !== aiState.historyEpoch) return;
   aiState.records = records;
-  const initial = selected || (records[0] && records[0].id);
+  const initial = selected || records.find((record, index) => (
+    record.profile === "baseline" && record.risk > 0
+    && records.slice(index + 1).some((after) => (
+      after.asset_id === record.asset_id && after.basis === record.basis
+      && after.profile === "protected" && after.risk !== null && after.risk < record.risk
+    ))
+  ))?.id || (records[0] && records[0].id);
   setAiOptions("ai-history", records, initial);
   syncAiBaseline(baseline);
   if (initial && !selected) {

@@ -144,7 +144,7 @@ function renderOverview({ evidence, score }) {
   $("gauge").style.setProperty("--risk-progress", `${(score.risk ?? 0) * 1.8}deg`);
   $("posture").textContent = `Security posture ${riskText(score.posture)}`;
   $("score-explainer").textContent = score.status === "PROVISIONAL"
-    ? "Applicable checks remain unmeasured. Risk combines observed failures, impact and exposure."
+    ? "Provisional: applicable checks are unmeasured. Unassessed checks do not contribute safe zeros to risk or posture."
     : "Higher posture reflects stronger observed controls.";
   $("metric-critical").textContent = score.confirmed_critical;
   $("metric-elevated").textContent = score.modules.filter(({ severity }) => ["High", "Very High", "Critical"].includes(severity)).length;
@@ -246,7 +246,7 @@ function selectModule(moduleId) {
   const outcome = node("div", undefined, failed.length ? "outcome has-failures" : "outcome");
   const caption = node("div");
   caption.append(
-    node("strong", failed.length ? "Violations observed" : moduleScore.executed ? "No violations observed" : moduleBand(moduleScore)[0]),
+    node("strong", failed.length ? "Violations observed" : moduleScore.executed ? "No violations in measured checks" : moduleBand(moduleScore)[0]),
     node("p", [
       `${moduleScore.failed} failed`,
       `${moduleScore.executed} / ${moduleScore.planned} applicable checks executed`,
@@ -360,6 +360,19 @@ async function refreshHistory() {
   state.history = await request(`${assessments}?limit=100`);
 }
 
+function presentationChoice(records) {
+  for (let index = 0; index < records.length; index++) {
+    const before = records[index];
+    if (before.profile !== "baseline" || !(before.risk > 0)) continue;
+    const after = records.slice(index + 1).find((record) => (
+      record.asset_id === before.asset_id && record.basis === before.basis
+      && record.profile === "protected" && record.risk !== null && record.risk < before.risk
+    ));
+    if (after) return { before, after };
+  }
+  return null;
+}
+
 for (const tab of tabs) tab.addEventListener("click", () => showView(tab.dataset.view));
 $("history-button").addEventListener("click", () => {
   showView("history");
@@ -421,9 +434,29 @@ for (const button of demoButtons) button.addEventListener("click", () => act(asy
 act(async () => {
   await refreshHistory();
   const requested = new URLSearchParams(location.search).get("run");
-  const id = requested || state.history[0]?.id;
-  if (id) display(await request(assessmentURL(id)));
-  else $("empty").hidden = false;
+  if (requested) {
+    display(await request(assessmentURL(requested)));
+    return;
+  }
+  const choice = presentationChoice(state.history);
+  const id = choice?.after.id || state.history[0]?.id;
+  if (!id) {
+    $("empty").hidden = false;
+    return;
+  }
+  const target = await request(assessmentURL(id));
+  display(target);
+  if (choice) {
+    try {
+      renderHistory(choice.before.id);
+      const comparison = await request(`${assessmentURL(choice.after.id)}/comparison?baseline_id=${encodeURIComponent(choice.before.id)}`);
+      const baseline = await request(assessmentURL(choice.before.id));
+      renderComparison(baseline, target, comparison);
+    } catch {
+      // A partial benchmark remains useful even when no compatible retest exists.
+      renderHistory("");
+    }
+  }
 }, "Loading application assessments…");
 
 const cloudPath = "/ai-security/cloud/art";
