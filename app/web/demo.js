@@ -303,6 +303,10 @@ function renderSnapshot() {
   renderInventory();
 }
 
+for (const link of document.querySelectorAll("[data-demo-dimension]")) {
+  link.addEventListener("click", () => selectDimension(link.dataset.demoDimension));
+}
+
 for (const control of document.querySelectorAll('[name="snapshot"]')) {
   control.addEventListener("change", () => {
     snapshot = control.value;
@@ -310,5 +314,9 @@ for (const control of document.querySelectorAll('[name="snapshot"]')) {
   });
 }
 byId("finding-filter").addEventListener("change", renderFindings);
+byId("nav-toggle").addEventListener("click", () => {
+  document.body.classList.toggle("mini");
+  byId("sidebar").classList.toggle("mobile-open");
+});
 renderComparison();
 renderSnapshot();
