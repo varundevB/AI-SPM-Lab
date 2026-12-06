@@ -17,7 +17,8 @@
 set -euo pipefail
 cd "$(dirname "$0")"
 export AWS_PAGER=""
-export AWS_REGION="${AWS_REGION:-eu-north-1}" AWS_DEFAULT_REGION="${AWS_REGION:-eu-north-1}"
+export AWS_REGION="${AWS_REGION:-eu-north-1}"
+export AWS_DEFAULT_REGION="$AWS_REGION"
 
 NAME=ai-spm-demo
 STATE_DIR=.state
@@ -99,22 +100,31 @@ EOF
     ;;
   deploy)
     need_state
+    if [[ ! "$AI_SPM_DOMAIN" =~ ^[a-zA-Z0-9][a-zA-Z0-9.-]*$ ]]; then
+      echo "Set AI_SPM_DOMAIN to the approved HTTPS hostname or public IPv4 address." >&2
+      exit 1
+    fi
     wait_ssh
     remote 'cloud-init status --wait >/dev/null 2>&1; cloud-init status; tail -n 4 /var/log/cloud-init-output.log'
     if [ ! -f "$PASSWORD_FILE" ]; then
       umask 077; openssl rand -base64 30 | tr -d '\n' > "$PASSWORD_FILE"
     fi
-    # The bcrypt include is read by the Caddy container, which drops all capabilities.
-    printf '%s' "$(cat "$PASSWORD_FILE")" | remote 'cat > /srv/ai-spm/secrets/demo-password.txt && chmod 600 /srv/ai-spm/secrets/demo-password.txt'
+    # Hash from stdin and publish only the bcrypt record on the instance.
     remote "set -e
       cd /srv/ai-spm
       sudo chown root:root secrets && sudo chmod 755 secrets
-      hash=\$(docker run --rm -i $CADDY_IMAGE caddy hash-password < secrets/demo-password.txt)
+      hash=\$(docker run --rm -i $CADDY_IMAGE caddy hash-password)
       printf 'demo %s\n' \"\$hash\" | sudo tee secrets/users.caddy >/dev/null
       sudo chmod 444 secrets/users.caddy
-      printf 'AI_SPM_DOMAIN=%s\nAI_SPM_CADDY_AUTH_FILE=/srv/ai-spm/secrets/users.caddy\n' '$AI_SPM_DOMAIN' > AI-SPM-Lab/deploy/cloud/.env
-      cd AI-SPM-Lab/deploy/cloud && ./start.sh --build
-      sudo rm -f /srv/ai-spm/secrets/demo-password.txt"
+      cd AI-SPM-Lab/deploy/cloud
+      if [ ! -e .env ]; then
+        umask 077
+        {
+          printf 'AI_SPM_DOMAIN=%s\n' '$AI_SPM_DOMAIN'
+          printf '%s\n' 'AI_SPM_CADDY_AUTH_FILE=/srv/ai-spm/secrets/users.caddy' 'AI_SPM_NEBIUS_API_KEY_FILE=/srv/ai-spm/secrets/unified-nebius.key'
+        } > .env
+      fi
+      ./start.sh --build" < "$PASSWORD_FILE"
     # Admin access is verified, so close the metadata endpoint before the demo.
     aws ec2 modify-instance-metadata-options --instance-id "$INSTANCE_ID" --http-endpoint disabled >/dev/null
     echo "Stack started. Site: https://$AI_SPM_DOMAIN  User: demo  Password: $PASSWORD_FILE (local copy, mode 600)"

@@ -327,7 +327,11 @@ function refreshJob(poll) {
     else if (!$("#job-status")) return;
     else {
       const available = job.worker_ready || {};
-      $("#job-status").insertAdjacentHTML("afterbegin", `<p class="hint">Worker status: ${Object.entries(available).map(([name, ready]) => `${name}: ${ready ? "ready" : "offline"}`).join(" · ")}</p>`);
+      const workerStatus = document.createElement("p");
+      workerStatus.className = "hint";
+      workerStatus.textContent = "Worker status: " + Object.entries(available)
+        .map(([name, ready]) => `${name}: ${ready ? "ready" : "offline"}`).join(" · ");
+      $("#job-status").prepend(workerStatus);
       if (job.latest) showJob(job.latest);
     }
   }).catch(() => { if (poll) showJob({...state.job, status: "error"}); });

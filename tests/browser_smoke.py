@@ -85,7 +85,7 @@ class DashboardBrowserTests(unittest.TestCase):
 
     def test_ai_security_demo_history_and_details(self):
         page = self.page
-        page.goto(self.url)
+        page.goto(self.url + "/workbench")
         page.locator("#ai-demo").click()
         assessment = page.locator("#ai-results")
         expect(assessment).to_contain_text("SIMULATED")
@@ -103,7 +103,7 @@ class DashboardBrowserTests(unittest.TestCase):
 
     def test_local_model_demo_displays_measured_accuracy(self):
         page = self.page
-        page.goto(self.url)
+        page.goto(self.url + "/workbench")
         page.locator("#ai-model-demo").click()
         results = page.locator("#ai-results")
         expect(results).to_contain_text("SIMULATED")
@@ -111,7 +111,7 @@ class DashboardBrowserTests(unittest.TestCase):
         expect(results.locator("p").filter(has_text="Perturbed accuracy")).to_be_visible()
         expect(page.locator("#ai-comparison")).to_be_visible()
 
-    def test_assessment_workspace_evidence_retest_and_export(self):
+    def test_assessment_workspace_evidence_comparison_and_export(self):
         page = self.page
         page.goto(self.url + "/assessment")
         page.get_by_role("button", name="Run e-commerce demo").first.click()
@@ -133,8 +133,9 @@ class DashboardBrowserTests(unittest.TestCase):
         page.get_by_role("button", name="Run history", exact=True).click()
         page.locator("#history").select_option(protected)
         expect(page.get_by_text("Protected profile", exact=False)).to_be_visible()
-        page.get_by_role("button", name="Re-run assessment").click()
-        expect(page).not_to_have_url(f"{self.url}/assessment?run={protected}")
+        page.locator("#baseline").select_option(baseline)
+        page.get_by_role("button", name="Compare runs").click()
+        expect(page.get_by_text("Assessment comparison", exact=True)).to_be_visible()
         with page.expect_download() as downloaded:
             page.get_by_role("button", name="Export JSON").click()
         self.assertTrue(downloaded.value.suggested_filename.endswith(".json"))
@@ -168,7 +169,7 @@ class DashboardBrowserTests(unittest.TestCase):
 
     def test_inventory_checks_saved_findings_downloads_and_retained_history(self):
         page = self.page
-        page.goto(self.url)
+        page.goto(self.url + "/workbench")
         expect(page.locator("#asset-state")).to_contain_text("No assets")
         expect(page.locator("#scan-state")).to_contain_text("No saved scans")
         page.locator("#editor-title").click()
@@ -249,7 +250,7 @@ class DashboardBrowserTests(unittest.TestCase):
         self.json_request("PUT", f"/assets/{asset['id']}", data={"name": "Configured agent", "asset_type": "agent", "owner": "Demo team", "endpoint_url": "https://example.invalid", "security": {"authentication_enabled": True, "internet_exposed": False, "permissions": []}})
         self.json_request("POST", f"/assets/{asset['id']}/scans")
         page = self.page
-        page.goto(self.url)
+        page.goto(self.url + "/workbench")
         expect(page.locator("#scan-rows tr")).to_have_count(2)
         page.locator("#scan-rows button").nth(1).click()
         page.locator("#pin-baseline").click()
@@ -270,7 +271,7 @@ class DashboardBrowserTests(unittest.TestCase):
         self.json_request("POST", f"/assets/{asset['id']}/scans")
         self.json_request("POST", "/assets", data={"name": "Unscanned", "asset_type": "model", "owner": "Demo team"})
         page = self.page
-        page.goto(self.url)
+        page.goto(self.url + "/workbench")
         expect(page.locator("#metric-assets")).to_have_text("2")
         expect(page.locator("#metric-unscanned")).to_have_text("1")
         expect(page.locator("#metric-unknowns")).to_have_text("1")
@@ -286,7 +287,7 @@ class DashboardBrowserTests(unittest.TestCase):
         exposed = self.json_request("POST", "/assets", data={"name": "Exposed agent", "asset_type": "agent", "owner": "Demo team", "security": {"authentication_enabled": False}})
         self.json_request("POST", f"/assets/{exposed['id']}/scans")
         page = self.page
-        page.goto(self.url)
+        page.goto(self.url + "/workbench")
         expect(page.locator("#scan-rows tr")).to_have_count(2)
         page.locator("#scan-findings").select_option("true")
         page.locator('#scan-filters button[type="submit"]').click()
@@ -303,7 +304,7 @@ class DashboardBrowserTests(unittest.TestCase):
             self.json_request("POST", "/assets", data={"name": f"Synthetic {index}", "asset_type": "agent", "owner": "Demo team"})
         expected = self.json_request("POST", "/assets", data={"name": "Support", "asset_type": "model", "owner": "Platform", "environment": "production"})
         page = self.page
-        page.goto(self.url)
+        page.goto(self.url + "/workbench")
         page.locator("#assets-next").click()
         expect(page.locator("#asset-page")).to_contain_text("Page 2")
         page.locator("#inventory-query").fill("Support")
@@ -331,7 +332,7 @@ class DashboardBrowserTests(unittest.TestCase):
             if first_asset is None:
                 first_asset = asset
             self.json_request("POST", f"/assets/{asset['id']}/scans")
-        page.goto(self.url)
+        page.goto(self.url + "/workbench")
         expect(page.locator("#asset-rows tr")).to_have_count(10)
         expect(page.locator("#scan-rows tr")).to_have_count(10)
         expect(page.locator("#asset-rows")).to_contain_text(hostile)

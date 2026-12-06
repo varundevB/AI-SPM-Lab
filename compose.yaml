@@ -8,7 +8,16 @@ services:
     ports:
       - "127.0.0.1:${AI_SPM_PORT:-8000}:8000"
     volumes:
-      - inventory_data:/data
+      # This app owns the only attachment. The database and backups need write access.
+      - type: volume
+        source: inventory_data
+        target: /data
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/ready', timeout=3).close()"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+      start_period: 5s
     read_only: true
     tmpfs:
       - /tmp
