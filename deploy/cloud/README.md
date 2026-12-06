@@ -29,10 +29,13 @@ images. Both scripts refuse to run on macOS. The workstation lifecycle and
 smoke-test commands in `aws.sh` use only AWS CLI, SSH and HTTPS; they never
 invoke local Docker or require Docker Desktop.
 
-Use `https://<approved-host>/assessment` to sign in and start the cloud ART
-benchmark. Caddy requests a short-lived certificate over port 443. Verify the
-public certificate and a 401 response for an unauthenticated request before
-sharing the URL. The dashboard reports worker availability and job status.
+The root URL shows a public read-only overview of the demonstration.
+Use `https://<approved-host>/workspace` to sign in to the full workspace,
+or `https://<approved-host>/assessment` to start the cloud ART benchmark.
+Caddy requests a short-lived certificate over port 443. Verify the public
+certificate, a 200 response for the root URL, and a 401 response for
+unauthenticated workspace access before sharing the URL.
+The dashboard reports worker availability and job status.
 The completed assessment is saved into the persistent product data volume.
 
 The checked-in debug and smoke overrides are optional validation aids for the

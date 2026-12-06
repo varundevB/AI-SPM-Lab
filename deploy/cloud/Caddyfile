@@ -13,15 +13,32 @@
         }
     }
 
-    basic_auth {
-        import /etc/caddy/auth/users.caddy
+    @public_demo {
+        method GET HEAD
+        path / /static/icon.svg /static/workspace.css
     }
 
-    request_body {
-        max_size 32KB
+    handle @public_demo {
+        rewrite / /static/public-demo.html
+        header {
+            Content-Security-Policy "default-src 'none'; style-src 'self'; img-src 'self'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'"
+            X-Content-Type-Options nosniff
+        }
+        reverse_proxy {$AI_SPM_UPSTREAM:app:8000} {
+            header_up -Authorization
+        }
     }
-    reverse_proxy {$AI_SPM_UPSTREAM:app:8000} {
-        header_up -Authorization
+
+    handle {
+        basic_auth {
+            import /etc/caddy/auth/users.caddy
+        }
+        request_body {
+            max_size 32KB
+        }
+        reverse_proxy {$AI_SPM_UPSTREAM:app:8000} {
+            header_up -Authorization
+        }
     }
     encode gzip
 }
