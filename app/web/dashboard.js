@@ -718,8 +718,13 @@ async function loadAiHistory(selected = $("ai-history").value, baseline = $("ai-
   const records = await request(aiPath + "?limit=100");
   if (epoch !== aiState.historyEpoch) return;
   aiState.records = records;
-  setAiOptions("ai-history", records, selected);
+  const initial = selected || (records[0] && records[0].id);
+  setAiOptions("ai-history", records, initial);
   syncAiBaseline(baseline);
+  if (initial && !selected) {
+    const assessment = await request(`${aiPath}/${encodeURIComponent(initial)}`);
+    if (epoch === aiState.historyEpoch) renderAiAssessment(assessment);
+  }
   $("ai-state").textContent = records.length
     ? `${records.length} recent saved assessments.`
     : "No application assessments saved.";
@@ -743,7 +748,13 @@ function renderAiAssessment({ evidence, score }) {
     `${aiLabel(evidence.basis)} · ${evidence.profile} · ${aiLabel(score.status)} · Score v${score.version}${score.severity ? " · " + score.severity : ""}`,
     "muted",
   );
-  output.replaceChildren(element("h3", evidence.asset_name), header, metrics,
+  const observedAt = evidence.external?.observed_at || evidence.benchmark?.observed_at || evidence.completed_at;
+  const provenance = element("p",
+    `Observed ${new Date(observedAt).toLocaleString()} · ${evidence.basis} evidence · ${aiCoverage(score.coverage)} weighted coverage · ` +
+    "Controlled benchmark and fixture evidence, not a live retail-company assessment.",
+    "muted",
+  );
+  output.replaceChildren(element("h3", evidence.asset_name), header, provenance, metrics,
     element("p", "Higher risk is worse. Higher posture reflects stronger observed controls.", "hint"),
     element("h4", "Application security checks"));
 
@@ -771,6 +782,22 @@ function renderAiAssessment({ evidence, score }) {
           `${metrics.samples} examples · ${metrics.perturbed_samples} perturbed inputs · Baseline accuracy ${aiCoverage(metrics.baseline_accuracy)} · Perturbed accuracy ${aiCoverage(metrics.perturbed_accuracy)} · Prediction stability ${aiCoverage(metrics.prediction_stability)}`,
           "muted",
         ));
+      }
+      for (const measurement of result.evidence.measurements || []) {
+        row.append(element("p", `${measurement.label}: ${measurement.value}`));
+      }
+      if (result.evidence.framework_version) {
+        row.append(element("p", `Framework: ${result.evidence.framework_version}`, "muted"));
+      }
+      if (result.evidence.source_url) {
+        const source = element("a", "Original evidence source");
+        source.href = result.evidence.source_url;
+        source.target = "_blank";
+        source.rel = "noopener noreferrer";
+        row.append(source);
+      }
+      for (const limitation of result.evidence.limitations || []) {
+        row.append(element("p", `Limitation: ${limitation}`, "muted"));
       }
       if (result.confirmed_critical) row.append(badge("fail", "Confirmed critical"));
       if (result.status === "FAIL") row.append(element("p", result.remediation));
