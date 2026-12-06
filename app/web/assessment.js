@@ -431,7 +431,7 @@ act(async () => {
     return;
   }
   const choice = presentationChoice(state.history);
-  const id = choice?.after.id || state.history[0]?.id;
+  const id = choice?.before.id || state.history[0]?.id;
   if (!id) {
     $("empty").hidden = false;
     return;
