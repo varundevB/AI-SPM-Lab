@@ -13,6 +13,16 @@
         }
     }
 
+    @protected {
+        not {
+            path /demo /static/demo.css /static/demo.js /static/icon.svg /static/workspace.css
+        }
+    }
+
+    basic_auth @protected {
+        import /etc/caddy/auth/users.caddy
+    }
+
     @public_demo {
         method GET HEAD
         path / /demo /static/demo.css /static/demo.js /static/icon.svg /static/workspace.css
@@ -30,9 +40,6 @@
     }
 
     handle {
-        basic_auth {
-            import /etc/caddy/auth/users.caddy
-        }
         request_body {
             max_size 32KB
         }
