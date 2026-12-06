@@ -6,14 +6,14 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
     AI_SPM_DB_PATH=/data/inventory.sqlite3
 
 WORKDIR /app
-COPY --chown=root:root requirements.txt ./
-RUN python -m pip install --no-cache-dir -r requirements.txt \
+RUN --mount=type=bind,source=requirements.txt,target=/tmp/requirements.txt \
+    python -m pip install --no-cache-dir -r /tmp/requirements.txt \
     && groupadd --system --gid 10001 aispm \
     && useradd --system --uid 10001 --gid aispm --no-create-home aispm \
     && install -d -m 0700 -o aispm -g aispm /data \
     && install -d -m 0755 -o aispm -g aispm /jobs
 
-COPY --chown=root:root app/ ./app/
+COPY --chown=0:0 app/ ./app/
 RUN chmod -R go-w /app/app
 USER 10001:10001
 EXPOSE 8000
