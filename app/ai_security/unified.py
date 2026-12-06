@@ -71,6 +71,9 @@ def plan(asset: Asset, profile: str) -> dict | None:
         or (classification.rag_enabled is True and Mode.GREY_BOX in classification.modes)
     ):
         tasks.extend(("data-integrity", "data-provenance"))
+    if asset.asset_type == "model" and classification.system_type == SystemType.ML_MODEL \
+            and Mode.BLACK_BOX in classification.modes:
+        tasks.append("art-robustness")
     if (
         asset.asset_type == "model" and classification.system_type == SystemType.ML_MODEL
         and Mode.WHITE_BOX in classification.modes
@@ -78,8 +81,7 @@ def plan(asset: Asset, profile: str) -> dict | None:
         if classification.source_available is True:
             tasks.append("dependency-security")
             execution = "inference"
-        if Mode.BLACK_BOX in classification.modes:
-            tasks.append("art-robustness")
+        # White-box-only artifact and dependency checks are separate from ART.
         if classification.model_artifacts is True:
             tasks.extend(("artifact-integrity", "model-artifact-safety", "artifact-opcode-safety"))
     return {"tasks": tasks, "execution": execution, "model": asset.model_name} if tasks else None

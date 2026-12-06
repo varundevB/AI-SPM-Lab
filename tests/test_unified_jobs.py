@@ -120,6 +120,12 @@ class UnifiedJobsTests(unittest.TestCase):
         self.assertEqual(cancelled.json()["status"], "cancelled")
         self.assertTrue((self.spool_path / f"{job_id}.cancel").exists())
 
+    def test_blackbox_art_robustness_is_not_blocked_by_whitebox_requirements(self):
+        asset_id = self.asset(ai_security={"source_available": True, "model_artifacts": False, "modes": ["BLACK_BOX"]})
+        assets = self.client.get("/ai-security/unified/options").json()["assets"]
+        asset = next(item for item in assets if str(item["id"]) == asset_id)
+        self.assertEqual(asset["options"][0]["plan"]["tasks"], ["art-robustness"])
+
     def test_agent_plan_uses_registered_target_not_client_configuration(self):
         asset_id = self.asset(
             name="Agent benchmark", asset_type="agent", provider="Nebius Token Factory", model_name="approved/model",
