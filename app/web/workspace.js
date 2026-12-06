@@ -126,7 +126,7 @@ function renderOverview() {
   <section class="section"><div class="grid kpis">${kpi("Registered AI assets", state.assets.length, "In the AI asset inventory")}${kpi("Assets with saved assessments", new Set(state.runs.map((run) => run.asset_id)).size, "Observed asset-level evidence")}${kpi("Confirmed critical findings", critical, "Only confirmed and explicitly marked")}${kpi("High-risk observations", high, "Measured risk ≥ 40 per applicable group")}${kpi("Measured assessment coverage", pct(coverage), `${measured} of ${applicable} applicable checks`) } ${kpi("Saved assessment runs", state.runs.length, "Access history and comparisons")}</div></section>
   <section class="section"><div class="heading"><div><h2>Vulnerability landscape</h2><p class="hint">Select a security dimension to inspect its actual evidence.</p></div><a class="plain-link" href="#/vulnerabilities">All vulnerability sections</a></div><div class="grid four">${["V01","V02","V03","V04","V05","V06","V07","V08"].map(moduleCard).join("")}</div></section>
   <div class="grid two section"><div>${section("Recent security findings", `<div class="grid">${findings.length ? findings.map(findingCard).join("") : `<div class="empty">No failed checks in the current asset snapshots.</div>`}</div>`, `<a href="#/findings">View all findings</a>`)}</div><div>${section("Assessment activity", `<section class="card"><ul class="list">${state.runs.slice(0, 6).map((run) => `<li><a href="${detailLink(run.id)}"><strong>${esc(run.asset_name)}</strong></a><br><span class="hint">${evidence(run.basis)} ${esc(run.profile)} · ${time(run.created_at)} · ${risk(run.risk)}</span></li>`).join("")}</ul></section>`, `<a href="#/reports">History & reports</a>`)}</div></div>
-  <div class="grid two section"><div>${section("Asset distribution by department", card(`<table><thead><tr><th>Registered area</th><th>Assets</th></tr></thead><tbody>${groups.map(([name, number]) => `<tr><td>${esc(name)}</td><td>${number}</td></tr>`).join("")}</tbody></table>`))}</div><div>${section("Architecture preview", `<a class="card clicks" href="#/architecture"><img src="/static/novaretail-reference-architecture.png" alt="NovaRetail reference architecture"><span class="hint">Open the architecture and see which connections are available or illustrative.</span></a>`)}</div></div>`;
+  <div class="grid two section"><div>${section("Asset distribution by department", card(`<table><thead><tr><th>Registered area</th><th>Assets</th></tr></thead><tbody>${groups.map(([name, number]) => `<tr><td>${esc(name)}</td><td>${number}</td></tr>`).join("")}</tbody></table>`))}</div><div>${section("Integration workflow", `<section class="card"><ol class="list"><li><strong>Register authorised AI assets</strong><p class="hint">Classify departments, providers and declarations in the existing inventory.</p></li><li><strong>Collect measurements</strong><p class="hint">Run supported fixtures or validate imported evidence against the applicable checks.</p></li><li><strong>Review evidence and remediate</strong><p class="hint">Inspect asset-level risk, applicability and supporting observations.</p></li><li><strong>Compare and retest</strong><p class="hint">Use compatible saved observations to verify controls over time.</p></li></ol><a href="#/integrations">See available and planned integrations</a></section>`)}</div></div>`;
 }
 
 function modulePage(mid) {
@@ -218,14 +218,6 @@ async function loadComparison() {
   const first = await api(`/ai-security/assessments/${baseline}`);
   const second = await api(`/ai-security/assessments/${target}`);
   $("#comparison-output").innerHTML = card(`<h3>${esc(first.evidence.profile)} → ${esc(second.evidence.profile)}</h3><p>Risk change: ${comparison.risk_delta === null ? "Unavailable (coverage changed)" : fmt(comparison.risk_delta)}</p><ul class="list">${comparison.changes.map((change) => `<li>${esc(change.test_name)}: ${statusPill(change.before)} → ${statusPill(change.after)} <span class="hint">${esc(change.remediation_status)}</span></li>`).join("") || "<li>No status changes across the compatible observations.</li>"}</ul>`);
-}
-
-function renderArchitecture() {
-  pageTitle("Enterprise architecture", "Workspace / Enterprise architecture");
-  const roles = state.assets.map((asset) => [asset.name, department(asset), asset.asset_type]);
-  app.innerHTML = `<div class="complete-note"><h2>NovaRetail reference architecture</h2><p class="subtitle">A conceptual operating model for the platform, not an assertion that NovaRetail systems are already connected. Stippled paths are illustrative; registered assets and available evidence are shown below.</p></div>
-  <section class="section"><div class="diagram-wrap card" id="architecture-image"><div class="diagram-tools"><button class="button secondary" id="architecture-fullscreen">Fullscreen</button><button class="button secondary" id="diagram-zoom-out">−</button><button class="button secondary" id="diagram-zoom-in">Zoom +</button></div><img id="architecture-diagram" src="/static/novaretail-reference-architecture.png" alt="NovaRetail conceptual architecture showing AI-SPM Lab assessment integrations" style="border-radius:7px;cursor:zoom-in"></div></section>
-  <section class="section"><div class="grid two"><div>${section("Retail integration concept", `<section class="card"><ul class="list"><li><strong>E-commerce & customer support</strong><p class="hint">Customer agents, order assistance and tool-authorisation boundaries.</p></li><li><strong>Marketing & data engineering</strong><p class="hint">Retrieval, generated content, customer information and document provenance.</p></li><li><strong>Supply chain & inventory</strong><p class="hint">Dependencies, model artifacts and supplier-controlled inputs.</p></li><li><strong>Finance & HR</strong><p class="hint">Sensitive synthetic information, leakage risks and constrained AI autonomy.</p></li><li><strong>IT, cloud & AI infrastructure</strong><p class="hint">Models, agents, supporting workloads and assessment workers.</p></li></ul></section>`)}</div><div>${section("Registered assets and department mapping", state.assets.length ? `<div class="grid">${roles.map(([name, area, type]) => `<a class="card clicks" href="#/assets"><h3>${esc(area)}</h3><p>${esc(name)}</p><p class="hint">${pill(type, "neutral")} · Registered</p></a>`).join("")}</div>` : `<div class="empty">Register an asset in the existing inventory to connect this view.</div>`)}<p class="hint section">Illustrative components above are conceptual and separate from saved, registered evidence. Decommissioned or unregistered departments are not counted.</p></div></div></section>`;
 }
 
 function renderConfiguration() {
@@ -348,7 +340,7 @@ const ROUTES = {
   vulnerabilities: renderVulnerabilities,
   findings: renderFindings,
   reports: renderReports,
-  architecture: renderArchitecture,
+  architecture: renderIntegrations,
   configuration: renderConfiguration,
   integrations: renderIntegrations,
   assets: renderAssets,
@@ -392,17 +384,6 @@ async function bindAsyncControls(path) {
     try { await api(`/assets/${button.dataset.asset}/scans`, { method: "POST" }); state.scans = await api("/scans?limit=100"); button.textContent = "Configuration scan saved"; }
     catch (error) { button.textContent = error.message; button.disabled = false; }
   }));
-  if (path === "architecture") {
-    let zoom = 1;
-    const resize = () => { $("#architecture-diagram").style.width = `${zoom * 100}%`; };
-    $("#diagram-zoom-in").addEventListener("click", () => { zoom = Math.min(2.5, zoom + .25); resize(); });
-    $("#diagram-zoom-out").addEventListener("click", () => { zoom = Math.max(.5, zoom - .25); resize(); });
-    $("#architecture-fullscreen").addEventListener("click", (event) => {
-      const full = $("#architecture-image").classList.toggle("fullscreen");
-      event.target.textContent = full ? "Close fullscreen" : "Fullscreen";
-    });
-    $("#architecture-diagram").addEventListener("click", () => $("#architecture-fullscreen").click());
-  }
 }
 document.getElementById("dialog-close").addEventListener("click", () => $("#evidence-dialog").close());
 $("#nav-toggle").addEventListener("click", () => { document.body.classList.toggle("mini"); $("#sidebar").classList.toggle("mobile-open"); });
