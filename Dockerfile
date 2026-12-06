@@ -6,14 +6,14 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
     AI_SPM_DB_PATH=/data/inventory.sqlite3
 
 WORKDIR /app
-COPY requirements.txt ./
+COPY --chown=root:root requirements.txt ./
 RUN python -m pip install --no-cache-dir -r requirements.txt \
     && groupadd --system --gid 10001 aispm \
     && useradd --system --uid 10001 --gid aispm --no-create-home aispm \
-    && mkdir /data \
-    && chown aispm:aispm /data
+    && install -d -m 0700 -o aispm -g aispm /data
 
-COPY --chown=10001:10001 app/ ./app/
+COPY --chown=root:root app/ ./app/
+RUN chmod -R go-w /app/app
 USER 10001:10001
 EXPOSE 8000
 HEALTHCHECK --interval=5s --timeout=5s --start-period=5s --retries=12 \

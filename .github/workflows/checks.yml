@@ -35,7 +35,7 @@ jobs:
       - name: Check dependency consistency and JavaScript syntax
         run: |
           python -m pip check
-          node --check app/web/dashboard.js
+          node --input-type=module --check < app/web/dashboard.js
       - name: Run schema, API, and persistence tests
         run: python -m unittest discover -s tests -v
 

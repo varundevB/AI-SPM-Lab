@@ -42,8 +42,13 @@ def _result(
     messages: tuple[str, str, str],
     remediation: str,
 ) -> CheckResult:
-    status = "unknown" if passes is None else "pass" if passes else "fail"
-    message = messages[2] if passes is None else messages[0] if passes else messages[1]
+    pass_message, fail_message, unknown_message = messages
+    if passes is None:
+        status, message = "unknown", unknown_message
+    elif passes:
+        status, message = "pass", pass_message
+    else:
+        status, message = "fail", fail_message
     return CheckResult(
         rule_id=rule_id, title=title, status=status,
         severity=severity if status == "fail" else None,
