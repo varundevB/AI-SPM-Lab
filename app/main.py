@@ -323,6 +323,10 @@ def create_app(database_path: str | Path | None = None) -> FastAPI:
     def workspace() -> FileResponse:
         return dashboard_page("workspace.html")
 
+    @application.api_route("/demo", methods=["GET", "HEAD"], include_in_schema=False)
+    def demo_dashboard() -> FileResponse:
+        return dashboard_page("demo.html")
+
     @application.get("/workbench", include_in_schema=False)
     def workbench() -> FileResponse:
         return dashboard_page("index.html")

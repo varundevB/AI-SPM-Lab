@@ -1,0 +1,104 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light">
+  <title>NovaRetail Security Dashboard · AI-SPM Lab Demo</title>
+  <link rel="icon" href="/static/icon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/static/workspace.css">
+  <link rel="stylesheet" href="/static/demo.css">
+  <script src="/static/demo.js" defer></script>
+</head>
+<body class="demo">
+  <a class="skip" href="#content">Skip to dashboard</a>
+  <header class="demo-header">
+    <div class="demo-width demo-header-inner">
+      <a class="brand" href="/"><span class="brand-icon" aria-hidden="true">✦</span><span><strong>AI-SPM Lab</strong><small>Enterprise AI Security</small></span></a>
+      <nav aria-label="Demo dashboard">
+        <a href="#dimensions">Security dimensions</a>
+        <a href="#findings">Findings</a>
+        <a href="#activity">Activity</a>
+        <a href="#inventory">Inventory</a>
+      </nav>
+      <a class="demo-home" href="/">Back to overview</a>
+    </div>
+  </header>
+
+  <main class="demo-width" id="content">
+    <section class="demo-hero" aria-labelledby="page-title">
+      <div>
+        <p class="demo-kicker">NovaRetail · Illustrative demo data</p>
+        <h1 id="page-title">Enterprise AI Security</h1>
+        <p>Follow a fictional retailer through an assessment cycle, from initial findings to remediation and verified retests.</p>
+      </div>
+      <fieldset class="demo-period">
+        <legend>Assessment snapshot</legend>
+        <div class="demo-switch">
+          <label><input type="radio" name="snapshot" value="baseline"><span>Baseline</span></label>
+          <label><input type="radio" name="snapshot" value="retest" checked><span>Retest</span></label>
+        </div>
+        <p id="snapshot-date">30 November 2026</p>
+      </fieldset>
+    </section>
+    <noscript><p class="notice">Enable JavaScript to view and compare the illustrative assessment results.</p></noscript>
+
+    <section class="section" aria-label="Security metrics">
+      <div class="grid kpis demo-kpis" id="metrics" aria-live="polite"></div>
+    </section>
+
+    <section class="section card demo-comparison" aria-labelledby="comparison-title">
+      <div>
+        <h2 id="comparison-title">Remediation impact</h2>
+        <p class="hint">The baseline and retest use the same applicable checks.</p>
+      </div>
+      <div class="demo-comparison-grid" id="comparison"></div>
+    </section>
+
+    <section class="section" id="dimensions" aria-labelledby="dimensions-title">
+      <div class="heading">
+        <div><h2 id="dimensions-title">Vulnerability landscape</h2><p class="hint">Select a dimension to review coverage, risk, and an example observation.</p></div>
+      </div>
+      <div class="grid four demo-dimensions" id="dimension-cards"></div>
+      <div class="card demo-detail" id="dimension-detail" aria-live="polite"></div>
+    </section>
+
+    <section class="section" id="findings" aria-labelledby="findings-title">
+      <div class="heading">
+        <div><h2 id="findings-title">Findings &amp; remediation</h2><p class="hint">Owners and retest outcomes for representative observations.</p></div>
+        <label class="demo-filter">Status <select id="finding-filter"><option value="all">All findings</option><option value="open">Open</option><option value="verified">Verified fixed</option></select></label>
+      </div>
+      <div class="card table-wrap">
+        <table>
+          <thead><tr><th scope="col">Finding</th><th scope="col">Asset</th><th scope="col">Severity</th><th scope="col">Owner</th><th scope="col">Status</th></tr></thead>
+          <tbody id="findings-rows"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <div class="grid two section demo-bottom">
+      <section id="activity" aria-labelledby="activity-title">
+        <h2 id="activity-title">Assessment activity</h2>
+        <div class="card"><ul class="list" id="activity-list"></ul></div>
+      </section>
+      <section id="inventory" aria-labelledby="inventory-title">
+        <h2 id="inventory-title">Asset distribution by department</h2>
+        <div class="card table-wrap">
+          <table>
+            <thead><tr><th scope="col">Department</th><th scope="col">Registered</th><th scope="col">Assessed</th></tr></thead>
+            <tbody id="inventory-rows"></tbody>
+          </table>
+        </div>
+      </section>
+    </div>
+
+    <details class="section accordion demo-method">
+      <summary>How to read these metrics</summary>
+      <div class="accordion-content">
+        <p>The numbers come from a fixed fictional scenario. Coverage is the share of applicable checks with a pass or fail result. High-risk observations count asset-level module scores of 40 or higher. Each dimension displays its highest asset-level risk on a scale from 0 to 100.</p>
+        <p>A verified fix means the same condition passed on the illustrative retest. The scenario includes remaining findings and incomplete checks to show how the workspace tracks them.</p>
+      </div>
+    </details>
+  </main>
+</body>
+</html>

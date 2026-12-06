@@ -15,13 +15,13 @@
 
     @public_demo {
         method GET HEAD
-        path / /static/icon.svg /static/workspace.css
+        path / /demo /static/demo.css /static/demo.js /static/icon.svg /static/workspace.css
     }
 
     handle @public_demo {
         rewrite / /static/public-demo.html
         header {
-            Content-Security-Policy "default-src 'none'; style-src 'self'; img-src 'self'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'"
+            Content-Security-Policy "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'"
             X-Content-Type-Options nosniff
         }
         reverse_proxy {$AI_SPM_UPSTREAM:app:8000} {

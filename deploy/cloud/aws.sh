@@ -134,6 +134,7 @@ EOF
     BASE="https://$AI_SPM_DOMAIN"
     code() { curl -sS -o /dev/null -w '%{http_code}' --max-time 20 "$@"; }
     [ "$(code "$BASE/")" = 200 ] || { echo "FAIL: public overview is unavailable"; exit 1; }
+    [ "$(code "$BASE/demo")" = 200 ] || { echo "FAIL: demo dashboard is unavailable"; exit 1; }
     [ "$(code "$BASE/workspace")" = 401 ] || { echo "FAIL: workspace authentication"; exit 1; }
     [ "$(code "$BASE/health")" = 401 ] || { echo "FAIL: unauthenticated request was not denied"; exit 1; }
     AUTH="demo:$(cat "$PASSWORD_FILE")"
