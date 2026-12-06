@@ -379,9 +379,31 @@ async function bindAsyncControls(path) {
     $("#compare-button")?.addEventListener("click", () => loadComparison().catch((error) => { $("#comparison-output").innerHTML = `<p class="notice error">${esc(error.message)}</p>`; }));
   }
   $$(".evidence-button").forEach((button) => button.addEventListener("click", () => showEvidence(button.dataset.evidence, button.dataset.test)));
+  if (path === "assets") {
+    document.getElementById("asset-search")?.addEventListener("input", (event) => { state.filters.query = event.target.value; renderAssets(); });
+    bindSelect("filter-asset-type", () => { state.filters.assetType = $("#filter-asset-type").value; renderAssets(); });
+    bindSelect("filter-assessment", () => { state.filters.assessment = $("#filter-assessment").value; renderAssets(); });
+    $$(".asset-detail").forEach((button) => button.addEventListener("click", () => { state.filters.assetDetail = button.dataset.asset; renderAssets(); }));
+  }
+  $$(".configuration-scan").forEach((button) => button.addEventListener("click", async () => {
+    button.disabled = true;
+    try { await api(`/assets/${button.dataset.asset}/scans`, { method: "POST" }); state.scans = await api("/scans?limit=100"); button.textContent = "Configuration scan saved"; }
+    catch (error) { button.textContent = error.message; button.disabled = false; }
+  }));
+  if (path === "architecture") {
+    let zoom = 1;
+    const resize = () => { $("#architecture-diagram").style.width = `${zoom * 100}%`; };
+    $("#diagram-zoom-in").addEventListener("click", () => { zoom = Math.min(2.5, zoom + .25); resize(); });
+    $("#diagram-zoom-out").addEventListener("click", () => { zoom = Math.max(.5, zoom - .25); resize(); });
+    $("#architecture-fullscreen").addEventListener("click", (event) => {
+      const full = $("#architecture-image").classList.toggle("fullscreen");
+      event.target.textContent = full ? "Close fullscreen" : "Fullscreen";
+    });
+    $("#architecture-diagram").addEventListener("click", () => $("#architecture-fullscreen").click());
+  }
 }
 document.getElementById("dialog-close").addEventListener("click", () => $("#evidence-dialog").close());
-$("#nav-toggle").addEventListener("click", () => $("#sidebar").classList.toggle("mobile-open"));
+$("#nav-toggle").addEventListener("click", () => { document.body.classList.toggle("mini"); $("#sidebar").classList.toggle("mobile-open"); });
 
 async function boot() {
   try {
