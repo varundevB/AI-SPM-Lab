@@ -285,4 +285,4 @@ if __name__ == "__main__":
     parser.add_argument("--database", default=os.getenv("AI_SPM_DB_PATH", "data/inventory.sqlite3"))
     args = parser.parse_args()
     if args.seed:
-        print(json.dumps(register_cloud_reference(InventoryStore(args.database)), default=str, indent=2))
+        print(json.dumps(asyncio.run(register_cloud_reference(InventoryStore(args.database))), default=str, indent=2))
