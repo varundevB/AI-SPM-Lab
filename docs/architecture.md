@@ -1,5 +1,11 @@
 # Inventory and scan architecture
 
+## Intended NovaRetail reference architecture
+
+![NovaRetail reference architecture showing AI-SPM-Lab and its assessment engines](images/novaretail-reference-architecture.png)
+
+*NovaRetail is an intended reference architecture. Dotted connections are prospective assessment integrations, not existing retail integrations.*
+
 ## Components and boundaries
 
 | Component | Responsibility |
