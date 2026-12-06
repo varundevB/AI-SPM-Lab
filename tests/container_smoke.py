@@ -53,11 +53,14 @@ class ContainerSmokeTests(unittest.TestCase):
         self.compose("up", "--build", "--detach", "--wait", "--wait-timeout", "120")
         self.url = self.application_url()
         self.assertEqual(self.compose("exec", "-T", "app", "id", "-u").stdout.strip(), "10001")
-        writable_by_nonroot = self.compose(
-            "exec", "-T", "app", "find", "/app/app", "(", "!", "-user", "root",
-            "-o", "!", "-group", "root", "-o", "-perm", "/022", ")", "-print", "-quit",
+        self.assertEqual(self.compose("exec", "-T", "app", "id", "-g").stdout.strip(), "10001")
+        invalid_permissions = self.compose(
+            "exec", "-T", "app", "find", "/app/app", "/usr/local/bin/uvicorn",
+            "(", "!", "-uid", "0", "-o", "!", "-gid", "0", "-o", "-perm", "/022", ")",
+            "-print", "-quit",
         ).stdout.strip()
-        self.assertEqual(writable_by_nonroot, "")
+        self.assertEqual(invalid_permissions, "")
+        self.compose("exec", "-T", "app", "test", "!", "-e", "/app/requirements.txt")
         data_stat = self.compose("exec", "-T", "app", "stat", "-c", "%u:%g %a", "/data").stdout.strip()
         self.assertEqual(data_stat, "10001:10001 700")
         self.assertEqual(json.loads(self.request("GET", "/health")), {"status": "ok"})
