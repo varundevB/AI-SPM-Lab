@@ -54,7 +54,9 @@ function executionBar(executed, planned) {
   return `<div class="bar" aria-label="${percentage}% assessed"><i class="${percentage < 100 ? "warn" : "pass"}" style="width:${percentage}%"></i></div><p class="hint">${executed} of ${planned} applicable checks measured</p>`;
 }
 function department(asset) {
-  return asset.department || asset.owner || "Reference asset";
+  const tag = (asset.tags || []).find((tag) => tag.startsWith("novaretail-department:"));
+  return tag ? tag.slice("novaretail-department:".length).split("-").map((word) => word[0].toUpperCase() + word.slice(1)).join(" ")
+    : asset.department || asset.owner || "Reference asset";
 }
 function latestForAssets() {
   const latest = new Map();
@@ -118,12 +120,12 @@ function renderOverview() {
   const applicable = allResults.filter((result) => result.status !== "NOT_APPLICABLE").length;
   const measured = allResults.filter((result) => ["PASS", "FAIL"].includes(result.status)).length;
   const coverage = applicable ? measured / applicable : null;
-  const findings = findingsFrom(latest).slice(0, 4);
+  const findings = findingsFrom(records).slice(0, 4);
   const groups = [...new Set(state.assets.map(department))].map((name) => [name, state.assets.filter((asset) => department(asset) === name).length]);
   app.innerHTML = `<div class="complete-note"><strong>AI-SPM Lab — Enterprise AI Security</strong><p class="subtitle">NovaRetail is a reference environment. Observations below come from controlled assets, deterministic fixtures and preserved benchmarks. They are not measurements of an entire retail company. <strong>Overall security posture — insufficient assessment evidence.</strong></p></div>
   <section class="section"><div class="grid kpis">${kpi("Registered AI assets", state.assets.length, "In the AI asset inventory")}${kpi("Assets with saved assessments", new Set(state.runs.map((run) => run.asset_id)).size, "Observed asset-level evidence")}${kpi("Confirmed critical findings", critical, "Only confirmed and explicitly marked")}${kpi("High-risk observations", high, "Measured risk ≥ 40 per applicable group")}${kpi("Measured assessment coverage", pct(coverage), `${measured} of ${applicable} applicable checks`) } ${kpi("Saved assessment runs", state.runs.length, "Access history and comparisons")}</div></section>
   <section class="section"><div class="heading"><div><h2>Vulnerability landscape</h2><p class="hint">Select a security dimension to inspect its actual evidence.</p></div><a class="plain-link" href="#/vulnerabilities">All vulnerability sections</a></div><div class="grid four">${["V01","V02","V03","V04","V05","V06","V07","V08"].map(moduleCard).join("")}</div></section>
-  <div class="grid two section"><div>${section("Priority findings", `<div class="grid">${findings.length ? findings.map(findingCard).join("") : `<div class="empty">No failed checks in the current asset snapshots.</div>`}</div>`, `<a href="#/findings">View all findings</a>`)}</div><div>${section("Assessment activity", `<section class="card"><ul class="list">${state.runs.slice(0, 6).map((run) => `<li><a href="${detailLink(run.id)}"><strong>${esc(run.asset_name)}</strong></a><br><span class="hint">${evidence(run.basis)} ${esc(run.profile)} · ${time(run.created_at)} · ${risk(run.risk)}</span></li>`).join("")}</ul></section>`, `<a href="#/reports">History & reports</a>`)}</div></div>
+  <div class="grid two section"><div>${section("Recent security findings", `<div class="grid">${findings.length ? findings.map(findingCard).join("") : `<div class="empty">No failed checks in the current asset snapshots.</div>`}</div>`, `<a href="#/findings">View all findings</a>`)}</div><div>${section("Assessment activity", `<section class="card"><ul class="list">${state.runs.slice(0, 6).map((run) => `<li><a href="${detailLink(run.id)}"><strong>${esc(run.asset_name)}</strong></a><br><span class="hint">${evidence(run.basis)} ${esc(run.profile)} · ${time(run.created_at)} · ${risk(run.risk)}</span></li>`).join("")}</ul></section>`, `<a href="#/reports">History & reports</a>`)}</div></div>
   <div class="grid two section"><div>${section("Asset distribution by department", card(`<table><thead><tr><th>Registered area</th><th>Assets</th></tr></thead><tbody>${groups.map(([name, number]) => `<tr><td>${esc(name)}</td><td>${number}</td></tr>`).join("")}</tbody></table>`))}</div><div>${section("Architecture preview", `<a class="card clicks" href="#/architecture"><img src="/static/novaretail-reference-architecture.png" alt="NovaRetail reference architecture"><span class="hint">Open the architecture and see which connections are available or illustrative.</span></a>`)}</div></div>`;
 }
 
