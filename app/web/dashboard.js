@@ -86,7 +86,7 @@ async function action(button, work, mutation = false) {
     button.removeAttribute("aria-busy");
     if (mutation) {
       state.busy = false;
-      loadOverview();
+      await loadOverview();
     }
   }
 }
@@ -107,7 +107,7 @@ async function loadOverview() {
       $("overview-state").textContent = "Overview unavailable. Use Refresh overview to retry.";
   }
 }
-$("refresh-overview").addEventListener("click", loadOverview);
+$("refresh-overview").addEventListener("click", () => void loadOverview());
 
 function pageControls(prefix, offset, shown, hasNext, loading = false) {
   $(prefix + "-prev").disabled = loading || offset === 0;
@@ -147,7 +147,7 @@ async function loadAssets() {
       button.type = "button";
       button.setAttribute("aria-label", "Select " + asset.name);
       button.addEventListener("click", () =>
-        action(button, () => selectAsset(asset.id)),
+        void action(button, () => selectAsset(asset.id)),
       );
       controls.append(button);
       row.append(name, owner, controls);
@@ -382,7 +382,7 @@ $("compare-scans").addEventListener("click", () => {
   $("comparison-results").hidden = true;
   $("comparison-state").textContent = "Comparing saved observations…";
   const path = `/scans/${encodeURIComponent(state.scan.id)}/comparison?baseline_id=${encodeURIComponent(state.baseline.id)}`;
-  action($("compare-scans"), async () => {
+  void action($("compare-scans"), async () => {
     const data = await request(path);
     if (epoch !== state.comparisonEpoch) return;
     $("comparison-deltas").replaceChildren(...Object.entries(data.summary_delta).map(([key, value]) => badge("unknown", `${value > 0 ? "+" : ""}${value} ${key}`)));
@@ -443,7 +443,7 @@ async function loadScans() {
         "Open saved scan for " + scan.asset_name,
       );
       button.addEventListener("click", () =>
-        action(button, async () => {
+        void action(button, async () => {
           const epoch = ++state.detailEpoch;
           const saved = await request("/scans/" + encodeURIComponent(scan.id));
           if (epoch === state.detailEpoch) {
@@ -473,7 +473,7 @@ async function loadScans() {
     }
   }
 }
-$("asset-form").addEventListener("submit", saveAsset);
+$("asset-form").addEventListener("submit", (event) => void saveAsset(event));
 $("scan-filters").addEventListener("submit", (event) => {
   event.preventDefault();
   state.scanFilters = {};
@@ -482,13 +482,13 @@ $("scan-filters").addEventListener("submit", (event) => {
     if (value) state.scanFilters[key] = value;
   }
   state.scanOffset = 0;
-  loadScans();
+  void loadScans();
 });
 $("reset-scan-filters").addEventListener("click", () => {
   $("scan-filters").reset();
   state.scanFilters = {};
   state.scanOffset = 0;
-  loadScans();
+  void loadScans();
 });
 $("inventory-filters").addEventListener("submit", (event) => {
   event.preventDefault();
@@ -498,13 +498,13 @@ $("inventory-filters").addEventListener("submit", (event) => {
     if (value) state.inventoryFilters[key] = value;
   }
   state.assetOffset = 0;
-  loadAssets();
+  void loadAssets();
 });
 $("reset-inventory-filters").addEventListener("click", () => {
   $("inventory-filters").reset();
   state.inventoryFilters = {};
   state.assetOffset = 0;
-  loadAssets();
+  void loadAssets();
 });
 $("asset-type").addEventListener("change", syncForm);
 $("permissions-known").addEventListener("change", syncForm);
@@ -512,8 +512,8 @@ $("cancel-edit").addEventListener("click", () => {
   if (!state.busy) resetForm();
 });
 $("edit-asset").addEventListener("click", editAsset);
-$("refresh-assets").addEventListener("click", loadAssets);
-$("refresh-scans").addEventListener("click", loadScans);
+$("refresh-assets").addEventListener("click", () => void loadAssets());
+$("refresh-scans").addEventListener("click", () => void loadScans());
 for (const [id, key, delta, load] of [
   ["assets-prev", "assetOffset", -PAGE, loadAssets],
   ["assets-next", "assetOffset", PAGE, loadAssets],
@@ -522,12 +522,12 @@ for (const [id, key, delta, load] of [
 ])
   $(id).addEventListener("click", () => {
     state[key] = Math.max(0, state[key] + delta);
-    load();
+    void load();
   });
 $("clear-history-filter").addEventListener("click", () => {
   state.filter = null;
   state.scanOffset = 0;
-  loadScans();
+  void loadScans();
 });
 $("related-history").addEventListener("click", () => {
   if (state.scan) {
@@ -536,11 +536,11 @@ $("related-history").addEventListener("click", () => {
       name: state.scan.asset_snapshot.name,
     };
     state.scanOffset = 0;
-    loadScans();
+    void loadScans();
   }
 });
 $("check-asset").addEventListener("click", () =>
-  action($("check-asset"), async () => {
+  void action($("check-asset"), async () => {
     const asset = state.selected;
     if (!asset) return;
     const epoch = ++state.detailEpoch;
@@ -551,7 +551,7 @@ $("check-asset").addEventListener("click", () =>
   }),
 );
 $("scan-asset").addEventListener("click", () =>
-  action(
+  void action(
     $("scan-asset"),
     async () => {
       const asset = state.selected;
@@ -583,7 +583,7 @@ $("delete-asset").addEventListener("click", () => {
     )
   )
     return;
-  action(
+  void action(
     $("delete-asset"),
     async () => {
       await request("/assets/" + encodeURIComponent(asset.id), {
@@ -607,7 +607,7 @@ $("delete-asset").addEventListener("click", () => {
   );
 });
 $("run-fixtures").addEventListener("click", () =>
-  action($("run-fixtures"), async () => {
+  void action($("run-fixtures"), async () => {
     const result = await request("/evaluations/fixtures", { method: "POST" });
     $("fixture-counts").replaceChildren();
     $("fixture-rows").replaceChildren();
