@@ -13,6 +13,7 @@ RUN python -m pip install --no-cache-dir -r requirements.txt \
     && install -d -m 0700 -o aispm -g aispm /data
 
 COPY --chown=root:root app/ ./app/
+RUN chmod -R go-w /app/app
 USER 10001:10001
 EXPOSE 8000
 HEALTHCHECK --interval=5s --timeout=5s --start-period=5s --retries=12 \
