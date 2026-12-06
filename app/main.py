@@ -297,6 +297,10 @@ def create_app(database_path: str | Path | None = None) -> FastAPI:
 
     @application.get("/", include_in_schema=False)
     def dashboard() -> FileResponse:
+        return dashboard_page("assessment.html")
+
+    @application.get("/workbench", include_in_schema=False)
+    def workbench() -> FileResponse:
         return dashboard_page("index.html")
 
     @application.get("/assessment", include_in_schema=False)
