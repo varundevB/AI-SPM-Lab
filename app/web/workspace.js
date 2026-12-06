@@ -104,8 +104,8 @@ function findingsFrom(records, statuses = new Set(["FAIL"])) {
   }
   return found.sort((a, b) => (b.risk ?? -1) - (a.risk ?? -1) || new Date(b.result.timestamp) - new Date(a.result.timestamp));
 }
-function findingCard({ record, result, module, risk }) {
-  return `<article class="card"><div class="finding-title"><h3>${esc(module?.name || result.module_id)}</h3>${pill(result.status === "ERROR" ? "Execution error" : (result.confirmed_critical ? "Confirmed critical" : module?.severity || "Finding"), "fail")}</div><p>${esc(result.test_name)}${result.confirmed_critical ? ` · ${pill("critical", "fail")}` : ""}</p><p class="description">${esc(result.evidence.summary)}</p><div class="finding-source">${esc(record.evidence.asset_name)} · ${evidence(record.evidence.basis)} · ${time(result.timestamp)} · Observed risk ${risk(risk)}</div><div class="finding-actions"><a href="${detailLink(record.evidence.id)}">Supporting assessment</a><a href="${moduleRoot(result.module_id)}">Vulnerability details</a></div></article>`;
+function findingCard({ record, result, module, risk: observedRisk }) {
+  return `<article class="card"><div class="finding-title"><h3>${esc(module?.name || result.module_id)}</h3>${pill(result.status === "ERROR" ? "Execution error" : (result.confirmed_critical ? "Confirmed critical" : module?.severity || "Finding"), "fail")}</div><p>${esc(result.test_name)}${result.confirmed_critical ? ` · ${pill("critical", "fail")}` : ""}</p><p class="description">${esc(result.evidence.summary)}</p><div class="finding-source">${esc(record.evidence.asset_name)} · ${evidence(record.evidence.basis)} · ${time(result.timestamp)} · Observed risk ${risk(observedRisk)}</div><div class="finding-actions"><a href="${detailLink(record.evidence.id)}">Supporting assessment</a><a href="${moduleRoot(result.module_id)}">Vulnerability details</a></div></article>`;
 }
 
 function renderOverview() {
