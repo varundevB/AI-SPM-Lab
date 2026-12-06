@@ -5,6 +5,8 @@ from uuid import NAMESPACE_URL, uuid5
 from app.ai_security.contracts import Basis, Evidence, Measurement, Observation, Profile
 from app.ai_security.external_contract import AgentDojoEvidence, ArtifactCheck, ArtifactEvidence, DependencyEvidence
 from app.ai_security.observation_contract import ObservationEvidence
+from app.ai_security.phase4_contract import Phase4Evidence
+from app.ai_security.phase4_import import import_phase4
 from app.ai_security.phase3_contract import Phase3Evidence
 from app.ai_security.phase3_import import import_phase3
 from app.ai_security.agentdojo_coverage_contract import AgentCoverageEvidence
@@ -130,6 +132,8 @@ class ArtifactAdapter:
 
 
 async def import_external(asset: Asset, evidence: ObservationEvidence) -> list[Assessment]:
+    if isinstance(evidence, Phase4Evidence):
+        return await import_phase4(asset, evidence)
     if isinstance(evidence, Phase3Evidence):
         return await import_phase3(asset, evidence)
     if isinstance(evidence, AgentCoverageEvidence):

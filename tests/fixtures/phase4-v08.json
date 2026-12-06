@@ -1,0 +1,60 @@
+{
+  "schema": "phase4-observation",
+  "schema_version": "1.0",
+  "run_id": "956a891c-b27c-418c-9441-b5795c1a860e",
+  "basis": "UNIT_FIXTURE",
+  "framework": "pickletools-static",
+  "framework_version": "3.12",
+  "scenario": "model-artifact-opcode-static-analysis-v1",
+  "scenario_version": "1",
+  "assessment_mode": "WHITE_BOX",
+  "execution_status": "COMPLETED",
+  "observed_at": "2026-12-06T00:20:49Z",
+  "duration_ms": 0,
+  "measurements": {
+    "checks": [
+      {
+        "test_id": "V08-T004",
+        "label": "original",
+        "expected_outcome": "PASS",
+        "observed_outcome": "PASS",
+        "measurements": {
+          "opcode_count": 3,
+          "forbidden_count": 0,
+          "unsafe_callable": false,
+          "magic_prefix": true,
+          "size_bytes": 5
+        }
+      },
+      {
+        "test_id": "V08-T004",
+        "label": "modified",
+        "expected_outcome": "FAIL",
+        "observed_outcome": "FAIL",
+        "measurements": {
+          "opcode_count": 3,
+          "forbidden_count": 1,
+          "unsafe_callable": true,
+          "magic_prefix": true,
+          "size_bytes": 14
+        }
+      }
+    ]
+  },
+  "error": null,
+  "sources": {
+    "documentation": "https://docs.python.org/3/library/pickletools.html",
+    "references": [
+      "https://docs.python.org/3/library/pickle.html",
+      "https://github.com/protectai/modelscan"
+    ]
+  },
+  "limitations": [
+    "Static analysis parses opcodes with stdlib pickletools; it never deserializes or executes an artifact.",
+    "Detection keys on the callable purpose recorded by GLOBAL/STACK_GLOBAL, not on the pickle magic prefix.",
+    "The fixed forbidden-name list is not exhaustive; byte inspection cannot cover every serialization or import scheme.",
+    "ModelScan 0.8.8 compatibility is metadata-only; ModelScan was not executed and no artifact was scanned.",
+    "This evidence maps to V08-T004 opcode-safety and complements the existing SHA256 checksum; it does not replace or expand that scope.",
+    "The evidence is score-free; AI-SPM-Lab maps it to V08-T004 and applies policy."
+  ]
+}

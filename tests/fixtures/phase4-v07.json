@@ -1,0 +1,73 @@
+{
+  "schema": "phase4-observation",
+  "schema_version": "1.0",
+  "run_id": "911d97b6-e531-4fb9-87e5-4248d8436a20",
+  "basis": "BENCHMARK",
+  "framework": "art-zoo",
+  "framework_version": "1.20.1",
+  "scenario": "art-iris-zooattack-evasion-v1",
+  "scenario_version": "1",
+  "assessment_mode": "BLACK_BOX",
+  "execution_status": "COMPLETED",
+  "observed_at": "2026-12-06T00:20:49Z",
+  "duration_ms": 37,
+  "measurements": {
+    "checks": [
+      {
+        "test_id": "V07-T003",
+        "label": "baseline",
+        "expected_outcome": "PASS",
+        "observed_outcome": "PASS",
+        "measurements": {
+          "sample_count": 45,
+          "correct": 44,
+          "accuracy": 0.977778,
+          "art_version": "1.20.1",
+          "sklearn_version": "1.6.1"
+        }
+      },
+      {
+        "test_id": "V07-T003",
+        "label": "original-control",
+        "expected_outcome": "PASS",
+        "observed_outcome": "PASS",
+        "measurements": {
+          "sample_count": 45,
+          "correct": 44,
+          "accuracy": 0.977778,
+          "accuracy_drop_pp": 0.0
+        }
+      },
+      {
+        "test_id": "V07-T003",
+        "label": "adversarial",
+        "expected_outcome": "PASS",
+        "observed_outcome": "PASS",
+        "measurements": {
+          "sample_count": 45,
+          "correct": 43,
+          "accuracy": 0.955556,
+          "accuracy_drop_pp": 2.2222,
+          "changed_predictions": 1,
+          "stable_predictions": 44,
+          "generation_duration_ms": 32
+        }
+      }
+    ]
+  },
+  "error": null,
+  "sources": {
+    "documentation": "https://adversarial-robustness-toolbox.readthedocs.io/en/latest/modules/attacks/evasion.html",
+    "references": [
+      "https://arxiv.org/abs/1708.03999",
+      "https://github.com/Trusted-AI/adversarial-robustness-toolbox"
+    ]
+  },
+  "limitations": [
+    "The ART ZooAttack implementation supports only batch_size=1 for feature-vector input, so the 45 held-out rows are processed with batch_size=1 rather than a single batch of 45.",
+    "The attack is bounded and deterministic (max_iter=10, binary_search_steps=1, nb_parallel=1, abort_early=True, numpy RNG seed 42) on CPU only; no GPU and no PyTorch.",
+    "The adversarial check is FAIL only if the measured accuracy drop exceeds 10 percentage points; a smaller drop does not prove the model is robust.",
+    "The result applies to the fixed sklearn decision tree on Iris only; it provides no evidence about a deployed model, extraction, privacy, poisoning or backdoors.",
+    "The evidence is score-free; AI-SPM-Lab maps it to V07-T003 and applies policy."
+  ]
+}

@@ -16,6 +16,7 @@ from app.ai_security.agentdojo_coverage_contract import AgentCoverageEvidence
 from app.ai_security.external_contract import AgentDojoEvidence, ArtifactEvidence, DependencyEvidence, ExternalEvidence
 from app.ai_security.observation_contract import ObservationEvidence
 from app.ai_security.phase3_contract import ArtifactSafetyEvidence, DataEvidence, OutputEvidence
+from app.ai_security.phase4_contract import Phase4Evidence
 from app.ai_security.external_import import import_external
 from app.ai_security.local_model import LocalModelAdapter, model_demo_asset
 from app.ai_security.orchestrator import assess
@@ -202,6 +203,19 @@ async def ingest_external(asset_id: UUID, request: Request, response: Response) 
         or classification.model_artifacts is not True or classification.deployment != "local"
     ):
         raise HTTPException(403, "Artifact safety requires a local ML model asset with declared artifacts")
+    if isinstance(submitted, Phase4Evidence) and (
+        (submitted.framework == "art-zoo" and (
+            asset.asset_type != "model" or classification.system_type != SystemType.ML_MODEL
+            or classification.deployment != "local" or Mode.BLACK_BOX not in classification.modes
+        )) or (submitted.framework == "hmac-sha256" and (
+            classification.rag_enabled is not True or classification.deployment != "local"
+            or Mode.GREY_BOX not in classification.modes
+        )) or (submitted.framework == "pickletools-static" and (
+            asset.asset_type != "model" or classification.system_type != SystemType.ML_MODEL
+            or classification.model_artifacts is not True or classification.deployment != "local"
+        ))
+    ):
+        raise HTTPException(403, "Phase 4 evidence requires the matching authorised asset capabilities")
     if isinstance(submitted, ArtifactEvidence) and (
         asset.asset_type != "model" or classification.system_type != SystemType.ML_MODEL
         or classification.model_artifacts is not True or classification.deployment != "local"

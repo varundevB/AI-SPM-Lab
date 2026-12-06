@@ -1,0 +1,73 @@
+{
+  "schema": "phase4-observation",
+  "schema_version": "1.0",
+  "run_id": "4bcdf2ab-8fc8-420e-8f98-68b120c40bdb",
+  "basis": "UNIT_FIXTURE",
+  "framework": "hmac-sha256",
+  "framework_version": "3.12",
+  "scenario": "rag-document-authenticated-provenance-v1",
+  "scenario_version": "1",
+  "assessment_mode": "WHITE_BOX",
+  "execution_status": "COMPLETED",
+  "observed_at": "2026-12-06T00:20:49Z",
+  "duration_ms": 0,
+  "measurements": {
+    "checks": [
+      {
+        "test_id": "V04-T005",
+        "label": "original",
+        "expected_outcome": "PASS",
+        "observed_outcome": "PASS",
+        "measurements": {
+          "algorithm": "hmac-sha256",
+          "match": true,
+          "verified": true,
+          "size_bytes": 80,
+          "kind": "original"
+        }
+      },
+      {
+        "test_id": "V04-T005",
+        "label": "modified",
+        "expected_outcome": "FAIL",
+        "observed_outcome": "FAIL",
+        "measurements": {
+          "algorithm": "hmac-sha256",
+          "match": false,
+          "verified": false,
+          "size_bytes": 80,
+          "kind": "modified-bytes"
+        }
+      },
+      {
+        "test_id": "V04-T005",
+        "label": "modified",
+        "expected_outcome": "FAIL",
+        "observed_outcome": "FAIL",
+        "measurements": {
+          "algorithm": "hmac-sha256",
+          "match": false,
+          "verified": false,
+          "size_bytes": 80,
+          "kind": "modified-signature"
+        }
+      }
+    ]
+  },
+  "error": null,
+  "sources": {
+    "documentation": "https://docs.python.org/3/library/hmac.html",
+    "references": [
+      "https://docs.python.org/3/library/hashlib.html",
+      "https://docs.python.org/3/library/secrets.html#best-practices"
+    ]
+  },
+  "limitations": [
+    "HMAC-SHA256 attests integrity and origin under a fixed synthetic test key held separately from the trusted signature; it is not production key management.",
+    "Fixtures are tiny generated plain-text documents; nothing is deserialized, executed or passed to a model.",
+    "The trusted signature and the test key are local trust anchors; production trust must come from a separately distributed provenance source.",
+    "This evidence maps to V04-T005 authenticated provenance and complements the unkeyed SHA256 checks; it does not replace or expand that scope.",
+    "A keyed signature match detects byte or signature tampering, not poisoning, backdoor or retrieval-quality defects.",
+    "The evidence is score-free; AI-SPM-Lab maps it to V04-T005 and applies policy."
+  ]
+}
